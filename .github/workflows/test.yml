@@ -1,0 +1,19 @@
+name: test
+
+# Adapted from oracle-demo/template/.github/workflows/test.yml: same steps,
+# run in sim/ (where the Python project lives) with its dev extra.
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sim
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Run tests
+        run: uv run --extra dev pytest -q

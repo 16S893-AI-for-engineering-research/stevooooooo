@@ -1,0 +1,15 @@
+{
+  "extends": ["mit-parley"],
+  "meta": {
+    "name": "inchworm-sim",
+    "description": "pi-nono for one sim/ task in the 893 portfolio repo: class mit-parley profile plus pi's extension cache (read), the uv cache (read+write), uv's Python installs (read) and the Python package index only."
+  },
+  "filesystem": {
+    "allow": ["$HOME/.cache/uv"],
+    "read": ["/tmp/jiti", "$HOME/.local/share/uv"]
+  },
+  "network": {
+    "allow_domain": ["pypi.org", "files.pythonhosted.org"]
+  },
+  "workdir": { "access": "readwrite" }
+}

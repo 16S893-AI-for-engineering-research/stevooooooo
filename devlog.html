@@ -284,6 +284,30 @@
         </article>
         <article class="panel log-entry">
           <header class="log-head">
+            <span class="phase agents">Agent workflow</span>
+            <time class="log-date">Nov 3, 2026</time>
+          </header>
+          <h3 class="log-title">Walkthrough of the DexArm collision check</h3>
+          <p class="log-tldr">A fresh pi session ran <code>/walkthrough</code> on the last feature I built and wrote a source-linked page with test evidence.</p>
+          <div class="log-cols">
+            <section class="log-col">
+              <h4>Work done</h4>
+              <ul>
+              <li><b>Feature</b>: before any DexArm move is sent, it is checked against the cell model. The check uses the arm's own firmware maths and refuses on any contact or missing input.<span class="task-id">AA-40</span> <span class="task-id">AA-12</span></li>
+              <li><b>Run in a fresh session</b> on the repo as it was on Nov 3, in verification mode.</li>
+              <li><b>Result</b>: all 14 guard tests pass. One test shows that a refused move sends no G-code at all; the serial log has only position reads.</li>
+              <li><b>Page</b>: <a href="walkthroughs/dexarm-collision-check.html">DexArm collision-check walkthrough</a>.</li>
+              </ul>
+              <p>The page also lists what it could not check: the wider robot test suite timed out in the walkthrough's time limit, so only the guard tests count as evidence.</p>
+            </section>
+            <section class="log-col">
+              <h4>Notes</h4>
+              <p class="no-notes">No notes for this entry.</p>
+            </section>
+          </div>
+        </article>
+        <article class="panel log-entry">
+          <header class="log-head">
             <span class="phase hw">Hardware</span>
             <time class="log-date">Oct 27, 2026</time>
           </header>
@@ -407,6 +431,29 @@
         <article class="panel log-entry">
           <header class="log-head">
             <span class="phase sim">Simulation</span>
+            <time class="log-date">Sep 29, 2026</time>
+          </header>
+          <h3 class="log-title">A golden test that runs on every push</h3>
+          <p class="log-tldr">One test pins the paper's 97% error reduction with a stated tolerance, and GitHub Actions runs the sim tests on every push.</p>
+          <div class="log-cols">
+            <section class="log-col">
+              <h4>Work done</h4>
+              <ul>
+              <li><b>Test</b>: <code>sim/tests/test_golden_print_reduction.py</code> checks that compensation cuts the mean nozzle error while printing by 97%, the figure in Sec.&nbsp;5.3 of Jonckers et al.</li>
+              <li><b>Runs on every push</b>: <code>.github/workflows/test.yml</code>, adapted from the class <code>oracle-demo/template</code>, runs the whole sim suite.</li>
+              <li><b>Checked on the repo as it was then</b>: the new test passes (simulated 97.18%), and so do all 123 sim tests.</li>
+              </ul>
+              <p>This is a golden test: one published number with a tolerance. The tolerance is &plusmn;1 percentage point. The paper rounds to a whole percent (&plusmn;0.5), and friction and controller gains are calibrated, not published; four seeds gave 97.13&ndash;97.21%. It cannot catch a wrong model that still lands on 97%, such as two errors that cancel. It also cannot catch anything about the error's shape over time or the maximum error.</p>
+            </section>
+            <section class="log-col">
+              <h4>Notes</h4>
+              <p class="no-notes">No notes for this entry.</p>
+            </section>
+          </div>
+        </article>
+        <article class="panel log-entry">
+          <header class="log-head">
+            <span class="phase sim">Simulation</span>
             <time class="log-date">Sep 22, 2026</time>
           </header>
           <h3 class="log-title">Recreating a paper&rsquo;s simulation from scratch</h3>
@@ -424,6 +471,29 @@
             <section class="log-col">
               <h4>Notes</h4>
               <p class="notes">This project was super interesting. I don't believe the AI actually ever finished its thinking. It ran out of space twice. After that, I checked what it had written up to that point and it seemed complete but I think there is a good chance it would have continued working. I ulitmately decided not to try and let it finish because this project broke the $20 dollar mark in terms of tokens already. I think such stringent requirements in my prompt forced the AI to do alot more iterations than might have been totally necessary. Besides the AI, I noticed some of my own bias creeping in as a manager. This session most definitely ended in a cost overrun and technically the session wasn't even finished yet. This is partially because I found myself in a sunk cost fallacy. Since I couldn't actually know how much more progress there was to complete, I kept assuming that it was only a little bit more until eventaully I had spent $20.</p>
+            </section>
+          </div>
+        </article>
+        <article class="panel log-entry">
+          <header class="log-head">
+            <span class="phase agents">Agent workflow</span>
+            <time class="log-date">Sep 22, 2026</time>
+          </header>
+          <h3 class="log-title">Running a task inside the nono sandbox</h3>
+          <p class="log-tldr">A real project task, running the sim tests, went through <code>pi-nono</code>. I checked every denial with <code>nono why</code> before granting anything.</p>
+          <div class="log-cols">
+            <section class="log-col">
+              <h4>Work done</h4>
+              <ul>
+              <li><b>Task</b>: have pi (Haiku) run the fast sim test suite inside nono, on the repo as it was on Sep 22. It passed: 97 tests, 0 failures.</li>
+              <li><b>Profile</b>: <code>nono/inchworm-sim.json</code>, which extends the class <code>mit-parley</code> profile.</li>
+              <li><b>Denials, in order</b>: pi's extension cache in <code>/tmp/jiti</code> (write-only through <code>/tmp</code>), then the uv cache, uv's Python installs and PyPI.</li>
+              </ul>
+              <p>Granted: read-only access to <code>/tmp/jiti</code> and <code>~/.local/share/uv</code>, read+write to <code>~/.cache/uv</code>, and the network domains <code>pypi.org</code> and <code>files.pythonhosted.org</code>. Refused: a sub-agent channel under <code>/tmp</code>, which a one-off task doesn't need. I also didn't take wider grants such as all of <code>~/.cache</code> or <code>$HOME</code>. <code>nono why</code> showed that <code>~/.ssh</code> stays denied by the base profile either way.</p>
+            </section>
+            <section class="log-col">
+              <h4>Notes</h4>
+              <p class="no-notes">No notes for this entry.</p>
             </section>
           </div>
         </article>
