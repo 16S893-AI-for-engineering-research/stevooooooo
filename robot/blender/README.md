@@ -7,12 +7,18 @@ DexArm finishes the final layer on the tube's newest face (during the 2 s
 zoom-in), stows, the arms regrip-crawl one pitch, then the DexArm starts the next
 section on the same face. The prints are pretend spiral beads followed by DexArm
 position IK (visual only: no G-code, not collision-checked). Materials by function
-(owner 2026-12-01): tube/boom and print beads matte white quilted thermal
-blanket (#E8E8E4), frame and DexArm base gold MLI foil (#C8A24A, crinkled),
-arm links brushed aluminium (#A8ABAE), servos, camera mounts and the DexArm
-head near-black anodised (#1E1F22), grippers and fixed jaws safety orange
-(#FF6A13); no DexArm claw gripper. Lighting: one hard sun key, very little
-ambient, faint blue Earth bounce from the left. Fixed 3/4 side camera.
+(owner 2026-12-01, round 2): matte untextured white (#E8E8E4) on the tube,
+print beads, both arms, camera mounts and the DexArm links; gold MLI foil
+(amber #E7B562 / #C88A3C, creased near-mirror) on the frame, the fixed DexArm
+base box and the bus; STS3215 servos near-black anodised (#1E1F22); grippers,
+fixed jaws and the DexArm print head safety orange (#FF6A13). Lighting: one
+hard sun key, very little ambient, faint blue Earth bounce from the left.
+Spacecraft bus under the base (0.23 x 0.40 x 0.28 m, no longer than the base),
+attached to it so it moves with the crawl: white tiled radiators, adapter ring,
+main and RCS thrusters, star trackers, patch antennas; two solar wings (CFRP
+yoke + 3 panels of GaAs cells with cover glass, ribbed white backs) along +-X,
+one toward the camera and one behind the robot, tilted to the sun. Visual only.
+Fixed 3/4 side camera.
 Backdrop: orbit (star map; Earth on the left lit by the same sun, cloud shell
 15 km up casting shadows, 100 km Rayleigh + Mie scattering volume with
 exponential falloff; small bloom). Renders with Cycles (OptiX GPU if present;

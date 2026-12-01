@@ -1,9 +1,9 @@
 """Blender scene for the inchworm crawl (run INSIDE Blender, not with uv).
 
 Input: ``out/blender/crawl_data.npz`` + ``crawl_frames.json`` from
-``blender_crawl_export.py``. Builds the cell (materials by function: white quilted blanket on the tube, gold
-MLI frame/DexArm base, brushed-aluminium links, dark anodised servos, orange
-grippers), a
+``blender_crawl_export.py``. Builds the cell (materials by function: matte white tube, arms and DexArm links,
+gold MLI frame and DexArm base box, dark anodised servos, orange grippers and
+print head), a
 long stationary tube (older printed sections behind the robot), a procedural
 Earth-orbit backdrop (star map, sun-lit textured Earth with cloud shell and a Rayleigh/Mie scattering atmosphere), a fixed 3/4 elevated camera, and keys
 the robot motion from the validated AA-45 timeline. Saves a .blend and,
@@ -93,64 +93,53 @@ def obj_coords(nt_, scale=(1, 1, 1)):
     return mp.outputs["Vector"]
 
 
-# 1. Boom: matte white thermal blanket, quilted (Voronoi pillows, ~2.5 cm cells,
-#    stitch lines sunk) with fine fabric wrinkles.
-mat, n_, b_ = pbr("BoomBlanket", "E8E8E4", 0.0, 0.8, spec=0.3)
-vo = n_.nodes.new("ShaderNodeTexVoronoi")
-vo.feature = "DISTANCE_TO_EDGE"
-vo.inputs["Scale"].default_value = 40.0
-n_.links.new(obj_coords(n_), vo.inputs["Vector"])
-pil = n_.nodes.new("ShaderNodeMapRange")  # pillow profile: flat-topped, sunk at the seams
-pil.inputs["From Max"].default_value = 0.12
-n_.links.new(vo.outputs["Distance"], pil.inputs["Value"])
-wr = n_.nodes.new("ShaderNodeTexNoise")
-wr.inputs["Scale"].default_value = 260.0
-wr.inputs["Detail"].default_value = 4.0
-n_.links.new(obj_coords(n_), wr.inputs["Vector"])
-hsum = n_.nodes.new("ShaderNodeMath"); hsum.operation = "MULTIPLY_ADD"
-n_.links.new(wr.outputs["Fac"], hsum.inputs[0]); hsum.inputs[1].default_value = 0.15
-n_.links.new(pil.outputs["Result"], hsum.inputs[2])
-bump(n_, b_, hsum.outputs[0], 0.35, 0.002)
+# 1. Matte white printed plastic, untextured (owner 2026-12-01 round 2): the
+#    tube, the print beads, both SO-101 arms and the DexArm arm links.
+mat, _, _ = pbr("MatteWhite", "E8E8E4", 0.0, 0.8, spec=0.3)
 
-# 2. Gold MLI / Kapton foil: frame + DexArm base box; crinkled normals.
-gold, n_, b_ = pbr("GoldMLI", "C8A24A", 0.9, 0.3)
-cr = n_.nodes.new("ShaderNodeTexVoronoi")
-cr.feature = "F1"; cr.distance = "EUCLIDEAN"
-cr.inputs["Scale"].default_value = 90.0
-n_.links.new(obj_coords(n_), cr.inputs["Vector"])
-cn = n_.nodes.new("ShaderNodeTexNoise")
-cn.inputs["Scale"].default_value = 35.0
-cn.inputs["Detail"].default_value = 8.0
-cn.inputs["Roughness"].default_value = 0.65
-n_.links.new(obj_coords(n_), cn.inputs["Vector"])
-cm_ = n_.nodes.new("ShaderNodeMath"); cm_.operation = "MULTIPLY_ADD"
-n_.links.new(cr.outputs["Distance"], cm_.inputs[0]); cm_.inputs[1].default_value = 0.5
-n_.links.new(cn.outputs["Fac"], cm_.inputs[2])
-bump(n_, b_, cm_.outputs[0], 0.45, 0.001)
+# 2. Gold MLI: the frame and the fixed DexArm base box. Owner round 2: the
+#    first look did not read as MLI. Real aluminised-Kapton blanket is a
+#    near-mirror amber-gold foil, wrinkled at the scale of centimetres, so in
+#    space it shows bright warm glints next to dark brown facets rather than a
+#    uniform satin gold. Base colour is the reflectance of the foil (amber,
+#    more orange than jewellery gold); roughness low, varying with the creases.
+gold, n_, b_ = pbr("GoldMLI", "E7B562", 1.0, 0.16)
+wv = n_.nodes.new("ShaderNodeTexVoronoi")  # large creases (~2-3 cm facets)
+wv.feature = "F1"
+wv.inputs["Scale"].default_value = 35.0
+wv.inputs["Randomness"].default_value = 1.0
+wn = n_.nodes.new("ShaderNodeTexNoise")  # bends between the creases
+wn.inputs["Scale"].default_value = 18.0
+wn.inputs["Detail"].default_value = 6.0
+wn.inputs["Roughness"].default_value = 0.6
+n_.links.new(obj_coords(n_), wn.inputs["Vector"])
+wd = n_.nodes.new("ShaderNodeVectorMath"); wd.operation = "MULTIPLY_ADD"  # warp the facets
+n_.links.new(wn.outputs["Color"], wd.inputs[0]); wd.inputs[1].default_value = (0.004,) * 3
+n_.links.new(obj_coords(n_), wd.inputs[2])
+n_.links.new(wd.outputs[0], wv.inputs["Vector"])
+wh = n_.nodes.new("ShaderNodeMath"); wh.operation = "MULTIPLY_ADD"
+n_.links.new(wv.outputs["Distance"], wh.inputs[0]); wh.inputs[1].default_value = 0.6
+n_.links.new(wn.outputs["Fac"], wh.inputs[2])
+bump(n_, b_, wh.outputs[0], 0.6, 0.004)
+rr = n_.nodes.new("ShaderNodeMapRange")  # roughness 0.10-0.28 across the foil
+rr.inputs["To Min"].default_value = 0.10
+rr.inputs["To Max"].default_value = 0.28
+n_.links.new(wn.outputs["Fac"], rr.inputs["Value"])
+n_.links.new(rr.outputs["Result"], b_.inputs["Roughness"])
+tint = n_.nodes.new("ShaderNodeMix"); tint.data_type = "RGBA"  # some panels deeper amber
+tint.inputs["A"].default_value = lin("E7B562")
+tint.inputs["B"].default_value = lin("C88A3C")
+n_.links.new(wv.outputs["Color"], tint.inputs["Factor"])
+n_.links.new(tint.outputs["Result"], b_.inputs["Base Color"])
 
-# 3. Brushed aluminium: arm links. Anisotropic highlight along the object Z
-#    axis plus fine grooves (noise stretched along Z).
-alu, n_, b_ = pbr("BrushedAluminium", "A8ABAE", 1.0, 0.4)
-if "Anisotropic" in b_.inputs:
-    b_.inputs["Anisotropic"].default_value = 0.6
-    tg = n_.nodes.new("ShaderNodeTangent")
-    tg.direction_type = "RADIAL"; tg.axis = "Z"
-    n_.links.new(tg.outputs["Tangent"], b_.inputs["Tangent"])
-gr = n_.nodes.new("ShaderNodeTexNoise")
-gr.inputs["Scale"].default_value = 1.0
-gr.inputs["Detail"].default_value = 2.0
-n_.links.new(obj_coords(n_, scale=(4000, 4000, 20)), gr.inputs["Vector"])
-bump(n_, b_, gr.outputs["Fac"], 0.08, 0.0005)
-
-# 4. Servos / joints, camera mounts and the DexArm head: near-black anodised.
+# 3. Servos: near-black anodised (camera mounts are matte white, owner round 2).
 servo_mat, _, _ = pbr("AnodisedServo", "1E1F22", 0.5, 0.5)
 
-# 5. Grippers: safety-orange accent (only here).
+# 4. Grippers, fixed jaws and the DexArm print head: safety orange.
 grip, _, _ = pbr("GripperOrange", "FF6A13", 0.0, 0.5)
 
-BODY = {"baseforreal": gold, "B_Fix": gold, "B_Rot": gold,
-        "EE": servo_mat, "lasercamera": servo_mat,
-        "left_camera_mount": servo_mat, "right_camera_mount": servo_mat,
+BODY = {"baseforreal": gold, "B_Fix": gold,
+        "EE": grip, "lasercamera": grip,
         "left_gripper": grip, "right_gripper": grip}
 
 
@@ -165,7 +154,7 @@ def make_mesh(name, link):
         me.set_sharpness_by_angle(angle=math.radians(35))
     except Exception:
         pass
-    me.materials.append(mat if link == meta["tube_link"] else BODY.get(link, alu))
+    me.materials.append(mat if link == meta["tube_link"] else BODY.get(link, mat))
     idx = np.zeros(len(f), dtype=np.int32)
     mk = f"{link}__m"
     if mk in arr.files and arr[mk].any():
@@ -591,6 +580,211 @@ for ob, drift in ((earth, 0.0), (clouds, 0.5), (atmo, 0.0)):
     for t, spin in ((1, 0.0), (DURATION, math.radians(0.8 + drift))):
         ob.rotation_quaternion = (R0 @ Matrix.Rotation(spin, 3, "Z")).to_quaternion()
         ob.keyframe_insert("rotation_quaternion", frame=t)
+
+# --- spacecraft bus under the base + two solar wings (owner 2026-12-01) -----
+# Attached to the robot base (moves with it during the crawl). Bus not longer
+# than the base along the tube, a little wider. Gold MLI with white radiators,
+# launch-adapter ring, main thruster, RCS, star trackers, patch antennas.
+# Wings along +-X: one toward the camera, one behind the robot; yoke + three
+# hinged panels each, tilted about the wing axis to face the sun. Visual only.
+base_ob = objs["baseforreal"]
+BX0, BX1 = -0.225, 0.005     # width 0.23 m (base plate 0.138 m)
+BY0, BY1 = 0.105, 0.505      # length 0.40 m (base plate 0.411 m)
+BZ1 = -0.010
+BZ0 = BZ1 - 0.28
+BXC, BYC, BZC = (BX0 + BX1) / 2, (BY0 + BY1) / 2, (BZ0 + BZ1) / 2
+
+
+def attach(ob, parent=None):
+    ob.parent = parent or base_ob
+    ob.matrix_parent_inverse = Matrix.Identity(4)
+    for c in list(ob.users_collection):
+        c.objects.unlink(ob)
+    robot.objects.link(ob)
+    return ob
+
+
+def box(name, size, loc, mats, face_mat=None, parent=None, rot=None, bevel=0.0):
+    """Box mesh; face_mat maps face ('-x','+x','-y','+y','-z','+z') to a material slot."""
+    sx, sy, sz = (x / 2 for x in size)
+    vs = [(x, y, z) for x in (-sx, sx) for y in (-sy, sy) for z in (-sz, sz)]
+    fs = {"-x": (0, 1, 3, 2), "+x": (4, 6, 7, 5), "-y": (0, 4, 5, 1),
+          "+y": (2, 3, 7, 6), "-z": (0, 2, 6, 4), "+z": (1, 5, 7, 3)}
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(vs, [], list(fs.values()))
+    for m_ in mats:
+        me.materials.append(m_)
+    if face_mat:
+        me.polygons.foreach_set("material_index", [face_mat.get(k, 0) for k in fs])
+    me.update()
+    ob = bpy.data.objects.new(name, me)
+    scene.collection.objects.link(ob)
+    ob.location = loc
+    if rot is not None:
+        ob.rotation_euler = rot
+    if bevel:
+        bv = ob.modifiers.new("Bevel", "BEVEL")
+        bv.width, bv.segments, bv.limit_method = bevel, 2, "ANGLE"
+    return attach(ob, parent)
+
+
+def prim(kind, name, mat_, loc, rot=(0, 0, 0), parent=None, **kw):
+    getattr(bpy.ops.mesh, f"primitive_{kind}_add")(**kw)
+    ob = bpy.context.active_object
+    ob.name = name
+    ob.data.materials.append(mat_)
+    bpy.ops.object.shade_smooth()
+    ob.location, ob.rotation_euler = loc, rot
+    return attach(ob, parent)
+
+
+def strut(name, a, b, r, mat_, parent):
+    a, b = Vector(a), Vector(b)
+    ob = prim("cylinder", name, mat_, (a + b) / 2, parent=parent, radius=r,
+              depth=(b - a).length, vertices=16)
+    ob.rotation_mode = "QUATERNION"
+    ob.rotation_quaternion = (b - a).to_track_quat("Z", "Y")
+    return ob
+
+
+bus_alu, _, _ = pbr("BusAluminium", "A8ABAE", 1.0, 0.35)
+radiator, n_, b_ = pbr("RadiatorWhite", "EDEDEA", 0.0, 0.55)  # white-paint radiator, tile seams
+rt = n_.nodes.new("ShaderNodeTexBrick")
+rt.inputs["Scale"].default_value = 1.0
+rt.inputs["Mortar Size"].default_value = 0.012
+rt.offset = 0.0
+for k, v in (("Color1", (1, 1, 1, 1)), ("Color2", (1, 1, 1, 1)), ("Mortar", (0, 0, 0, 1))):
+    rt.inputs[k].default_value = v
+rt.inputs["Brick Width"].default_value = 0.05
+rt.inputs["Row Height"].default_value = 0.05
+n_.links.new(obj_coords(n_, scale=(1, 1, 1)), rt.inputs["Vector"])
+bump(n_, b_, rt.outputs["Fac"], 0.3, 0.0008)
+nozzle, _, _ = pbr("NozzleNiobium", "5A5650", 1.0, 0.4)
+cfrp, _, _ = pbr("CFRP", "2B2C30", 0.2, 0.4)
+radome, _, _ = pbr("Radome", "D8D6CC", 0.0, 0.6)
+
+# solar cells: triple-junction GaAs (blue-black, cropped corners, silver
+# busbar + fingers, cover glass), light substrate between cells.
+cells, n_, b_ = pbr("SolarCells", "0B1230", 0.0, 0.3)
+PANEL_L, PANEL_W, PANEL_T = 0.40, 0.36, 0.018
+NX, NY, MARGIN = 5, 9, 0.03
+
+
+def M(op, a, b=None, c=None):
+    nd = n_.nodes.new("ShaderNodeMath"); nd.operation = op
+    for i, x in enumerate((a, b, c)):
+        if x is None:
+            continue
+        if isinstance(x, (int, float)):
+            nd.inputs[i].default_value = x
+        else:
+            n_.links.new(x, nd.inputs[i])
+    return nd.outputs[0]
+
+
+tcc = n_.nodes.new("ShaderNodeTexCoord")
+sxyz = n_.nodes.new("ShaderNodeSeparateXYZ")
+n_.links.new(tcc.outputs["Generated"], sxyz.inputs[0])
+u = M("MULTIPLY", M("SUBTRACT", sxyz.outputs["X"], MARGIN), NX / (1 - 2 * MARGIN))
+v = M("MULTIPLY", M("SUBTRACT", sxyz.outputs["Y"], MARGIN), NY / (1 - 2 * MARGIN))
+fu, fv = M("FRACT", u), M("FRACT", v)
+GX, GY = 0.02, 0.04
+inside = M("MULTIPLY", M("GREATER_THAN", fu, GX), M("LESS_THAN", fu, 1 - GX))
+inside = M("MULTIPLY", inside, M("MULTIPLY", M("GREATER_THAN", fv, GY), M("LESS_THAN", fv, 1 - GY)))
+for w, nmax in ((u, NX), (v, NY)):
+    inside = M("MULTIPLY", inside, M("MULTIPLY", M("GREATER_THAN", w, 0.0), M("LESS_THAN", w, nmax)))
+corner = M("ADD", M("ABSOLUTE", M("SUBTRACT", fu, 0.5)), M("ABSOLUTE", M("SUBTRACT", fv, 0.5)))
+inside = M("MULTIPLY", inside, M("LESS_THAN", corner, 0.88))
+busbar = M("LESS_THAN", fu, GX + 0.035)
+finger = M("LESS_THAN", M("FRACT", M("MULTIPLY", fv, 14.0)), 0.07)
+metal = M("MULTIPLY", inside, M("MAXIMUM", busbar, finger))
+cid = n_.nodes.new("ShaderNodeCombineXYZ")
+n_.links.new(M("FLOOR", u), cid.inputs["X"]); n_.links.new(M("FLOOR", v), cid.inputs["Y"])
+wn_ = n_.nodes.new("ShaderNodeTexWhiteNoise"); wn_.noise_dimensions = "2D"
+n_.links.new(cid.outputs[0], wn_.inputs["Vector"])
+
+
+def mixc(fac, a, b):
+    mx = n_.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"
+    n_.links.new(fac, mx.inputs["Factor"])
+    for key, x in (("A", a), ("B", b)):
+        if isinstance(x, tuple):
+            mx.inputs[key].default_value = x
+        else:
+            n_.links.new(x, mx.inputs[key])
+    return mx.outputs["Result"]
+
+
+cellcol = mixc(wn_.outputs["Value"], lin("0A1030"), lin("141A44"))
+cellcol = mixc(metal, cellcol, lin("C9CCCF"))
+col = mixc(inside, lin("BDBDB6"), cellcol)
+n_.links.new(col, b_.inputs["Base Color"])
+n_.links.new(metal, b_.inputs["Metallic"])
+n_.links.new(M("MULTIPLY_ADD", inside, -0.35, 0.6), b_.inputs["Roughness"])
+b_.inputs["Coat Weight"].default_value = 1.0     # cover glass over the whole front
+b_.inputs["Coat Roughness"].default_value = 0.03
+b_.inputs["Coat IOR"].default_value = 1.5
+panel_back, n_, b_ = pbr("PanelBack", "DCDCD6", 0.0, 0.7)
+rb = n_.nodes.new("ShaderNodeTexBrick")  # rib grid on the honeycomb back
+rb.offset = 0.0
+rb.inputs["Mortar Size"].default_value = 0.006
+for k, v_ in (("Color1", (1, 1, 1, 1)), ("Color2", (1, 1, 1, 1)), ("Mortar", (0, 0, 0, 1))):
+    rb.inputs[k].default_value = v_
+rb.inputs["Brick Width"].default_value = 0.1
+rb.inputs["Row Height"].default_value = 0.09
+n_.links.new(obj_coords(n_), rb.inputs["Vector"])
+bump(n_, b_, rb.outputs["Fac"], -0.5, 0.002)
+
+# bus body, top deck, radiators
+box("BusBody", (BX1 - BX0, BY1 - BY0, BZ1 - BZ0), (BXC, BYC, BZC), [gold], bevel=0.006)
+box("BusDeck", (BX1 - BX0 + 0.012, BY1 - BY0 + 0.012, 0.008), (BXC, BYC, BZ1 + 0.002), [bus_alu])
+for sgn, y in ((-1, BY0), (1, BY1)):
+    box(f"Radiator{'+' if sgn > 0 else '-'}Y", (BX1 - BX0 - 0.03, 0.004, BZ1 - BZ0 - 0.05),
+        (BXC, y + sgn * 0.002, BZC + 0.01), [radiator])
+# bottom: launch-adapter ring, main thruster, four RCS thrusters
+prim("cylinder", "AdapterRing", bus_alu, (BXC, BYC, BZ0 - 0.012), radius=0.085,
+     depth=0.024, vertices=64)
+prim("cone", "MainNozzle", nozzle, (BXC, BYC, BZ0 - 0.06), radius1=0.038, radius2=0.014,
+     depth=0.07, vertices=48)
+for i, (dx, dy) in enumerate(((1, 1), (1, -1), (-1, 1), (-1, -1))):
+    prim("cone", f"RCS{i}", nozzle, (BXC + dx * 0.09, BYC + dy * 0.17, BZ0 - 0.012),
+         radius1=0.009, radius2=0.004, depth=0.022, vertices=24)
+# star trackers on the -Y face (black baffles), patch antennas on the +X face
+for i, dx in enumerate((-0.06, 0.04)):
+    y = BY0 - 0.004
+    prim("cylinder", f"StarTracker{i}", servo_mat, (BXC + dx, y - 0.02, BZ0 + 0.07),
+         rot=(math.radians(90), 0, 0), radius=0.022, depth=0.04, vertices=32)
+    prim("cone", f"StarTrackerBaffle{i}", servo_mat, (BXC + dx, y - 0.06, BZ0 + 0.07),
+         rot=(math.radians(90), 0, 0), radius1=0.034, radius2=0.022, depth=0.045,
+         vertices=32, end_fill_type="NOTHING")
+for i, (dy, dz) in enumerate(((-0.12, -0.21), (0.12, -0.21))):
+    box(f"PatchAntenna{i}", (0.008, 0.045, 0.045), (BX1 + 0.004, BYC + dy, BZ1 + dz), [radome])
+
+# solar wings: SADA stub, CFRP yoke, three panels with hinges
+SUN_LOCAL = SUN_TO  # the base translates only, never rotates
+TILT = math.atan2(-SUN_LOCAL.y, SUN_LOCAL.z)
+print("WING_TILT_DEG %.1f" % math.degrees(TILT))
+for sgn, xface in ((1, BX1), (-1, BX0)):
+    tag = "Near" if sgn > 0 else "Far"
+    prim("cylinder", f"SADA{tag}", nozzle, (xface + sgn * 0.02, BYC, BZC),
+         rot=(0, math.radians(90), 0), radius=0.028, depth=0.04, vertices=32)
+    wing = bpy.data.objects.new(f"Wing{tag}", None)
+    scene.collection.objects.link(wing)
+    wing.location = (xface + sgn * 0.04, BYC, BZC)
+    wing.rotation_euler = (TILT, 0, 0)
+    attach(wing)
+    YOKE = 0.16
+    for k, yy in enumerate((-0.15, 0.15)):
+        strut(f"Yoke{tag}{k}", (0, 0, 0), (sgn * YOKE, yy, 0), 0.007, cfrp, wing)
+    strut(f"YokeBar{tag}", (sgn * YOKE, -0.16, 0), (sgn * YOKE, 0.16, 0), 0.007, cfrp, wing)
+    for j in range(3):
+        x0 = YOKE + 0.012 + j * (PANEL_L + 0.012)
+        box(f"Panel{tag}{j}", (PANEL_L, PANEL_W, PANEL_T), (sgn * (x0 + PANEL_L / 2), 0, 0),
+            [cfrp, cells, panel_back], {"+z": 1, "-z": 2}, parent=wing)
+        for yy in (-0.12, 0.12):
+            prim("cylinder", f"Hinge{tag}{j}{'ab'[yy > 0]}", bus_alu, (sgn * (x0 - 0.006), yy, 0),
+                 rot=(math.radians(90), 0, 0), parent=wing, radius=0.006, depth=0.04,
+                 vertices=16)
 
 # --- render settings ------------------------------------------------------
 # Cycles (owner 2026-12-01): the scattering atmosphere, sun-lit Earth and cloud
