@@ -9,7 +9,7 @@ Earth-orbit backdrop (star map, sun-lit textured Earth with cloud shell and a Ra
 the robot motion from the validated AA-45 timeline. Saves a .blend and,
 unless --no-render, renders an MP4 (Cycles, 1280x720, 30 fps).
 
-    blender.exe -b --python blender_crawl_scene.py -- --data <dir> [--still N] [--samples S] [--no-render]
+    blender.exe -b --python blender_crawl_scene.py -- --data <dir> [--still N[,N...]] [--samples S] [--no-render]
 """
 import json
 import math
@@ -651,12 +651,13 @@ blend = os.path.join(DATA, "inchworm_crawl.blend")
 bpy.ops.wm.save_as_mainfile(filepath=blend)
 print("SAVED", blend)
 
-if STILL is not None:
-    scene.frame_set(int(STILL))
+if STILL is not None:  # one frame or a comma-separated list
     r.image_settings.file_format = "PNG"
-    r.filepath = os.path.join(DATA, f"still_{int(STILL):03d}.png")
-    bpy.ops.render.render(write_still=True)
-    print("STILL", r.filepath)
+    for fr_ in (int(x) for x in STILL.split(",")):
+        scene.frame_set(fr_)
+        r.filepath = os.path.join(DATA, f"still_{fr_:03d}.png")
+        bpy.ops.render.render(write_still=True)
+        print("STILL", r.filepath)
 elif not NO_RENDER:
     ims = r.image_settings
     if hasattr(ims, "media_type"):

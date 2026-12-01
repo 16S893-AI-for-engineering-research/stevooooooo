@@ -39,7 +39,7 @@ uv run python scripts/blender_crawl_export.py            # -> out/blender/crawl_
 B="/mnt/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"
 "$B" -b --python "$(wslpath -w blender/blender_crawl_scene.py)" -- --data "$(wslpath -w out/blender)"
 # -> out/blender/inchworm_crawl.blend + inchworm_crawl.mp4 (EEVEE 1280x720 30 fps, 13.4 s)
-# --still N renders one PNG frame; --no-render only saves the .blend;
+# --still N[,N...] renders PNG frames; --no-render only saves the .blend;
 # --samples S (default 96, adaptive + denoised); --sun x,y,z (default 2,1,3);
 # --earth-lat / --earth-lon (deg, default 12 / -25 = tropical Atlantic) choose the
 # region shown next to the limb.
