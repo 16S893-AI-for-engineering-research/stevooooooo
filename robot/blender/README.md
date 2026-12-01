@@ -10,8 +10,8 @@ position IK (visual only: no G-code, not collision-checked). Materials by functi
 (owner 2026-12-01, round 2): matte untextured white (#E8E8E4) on the tube,
 print beads, both arms, camera mounts and the DexArm links; gold MLI foil
 (amber #E7B562 / #C88A3C, creased near-mirror) on the frame, the fixed DexArm
-base box and the bus; STS3215 servos near-black anodised (#1E1F22); grippers,
-fixed jaws and the DexArm print head safety orange (#FF6A13). Lighting: one
+base box and the bus; STS3215 servos near-black anodised (#1E1F22); grippers
+(gripper links only) and the DexArm print head safety orange (#FF6A13). Lighting: one
 hard sun key, very little ambient, faint blue Earth bounce from the left.
 Spacecraft bus under the base (0.23 x 0.40 x 0.28 m, no longer than the base),
 attached to it so it moves with the crawl: the same MLI foil as the frame on every face

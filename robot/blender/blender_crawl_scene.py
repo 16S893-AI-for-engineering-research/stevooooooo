@@ -31,7 +31,6 @@ DATA = arg("--data")
 STILL = arg("--still")
 NO_RENDER = "--no-render" in argv
 FPS = 30
-JAW_Y = -0.05   # wrist-frame y below which the wrist mesh is the fixed jaw
 # Owner 2026-11-24 storyline: the final layer of the current section finishes
 # (during the zoom-in), which triggers the regrip crawl; after the crawl the
 # DexArm starts printing the next section on the same tube face.
@@ -135,7 +134,7 @@ n_.links.new(tint.outputs["Result"], b_.inputs["Base Color"])
 # 3. Servos: near-black anodised (camera mounts are matte white, owner round 2).
 servo_mat, _, _ = pbr("AnodisedServo", "1E1F22", 0.5, 0.5)
 
-# 4. Grippers, fixed jaws and the DexArm print head: safety orange.
+# 4. Grippers (gripper links only) and the DexArm print head: safety orange.
 grip, _, _ = pbr("GripperOrange", "FF6A13", 0.0, 0.5)
 
 BODY = {"baseforreal": gold, "B_Fix": gold,
@@ -160,10 +159,9 @@ def make_mesh(name, link):
     if mk in arr.files and arr[mk].any():
         me.materials.append(servo_mat)
         idx[arr[mk].astype(bool)] = 1
-    if link.endswith("_wrist"):  # the fixed jaw (wrist end beyond the servo)
-        me.materials.append(grip)
-        c = v[f].mean(axis=1)
-        idx[(idx == 0) & (c[:, 1] < JAW_Y)] = len(me.materials) - 1
+    # Owner round 5: no orange on the wrist. In this cell the gripper (both
+    # jaws, gripper.stl) is its own link; the wrist mesh has no jaw, so the
+    # old "fixed jaw" split (wrist y < -0.05) painted the wrist end orange.
     me.polygons.foreach_set("material_index", idx)
     me.update()
     return me
