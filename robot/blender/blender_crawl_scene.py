@@ -590,7 +590,7 @@ for ob, drift in ((earth, 0.0), (clouds, 0.5), (atmo, 0.0)):
 base_ob = objs["baseforreal"]
 BX0, BX1 = -0.225, 0.005     # width 0.23 m (base plate 0.138 m)
 BY0, BY1 = 0.105, 0.505      # length 0.40 m (base plate 0.411 m)
-BZ1 = -0.010
+BZ1 = -0.006      # top face touches the frame bottom
 BZ0 = BZ1 - 0.28
 BXC, BYC, BZC = (BX0 + BX1) / 2, (BY0 + BY1) / 2, (BZ0 + BZ1) / 2
 
@@ -628,6 +628,50 @@ def box(name, size, loc, mats, face_mat=None, parent=None, rot=None, bevel=0.0):
     return attach(ob, parent)
 
 
+def subdiv(ob, levels):
+    sd = ob.modifiers.new("Subdiv", "SUBSURF")
+    sd.subdivision_type = "SIMPLE"
+    sd.levels = sd.render_levels = levels
+    return ob
+
+
+def lathe(name, profile, mat_, loc, rot=(0, 0, 0), parent=None, seg=48):
+    """Surface of revolution about local Z from a closed (r, z) profile loop."""
+    import bmesh
+    bm = bmesh.new()
+    rings = [[bm.verts.new((r * math.cos(2 * math.pi * k / seg), r * math.sin(2 * math.pi * k / seg), z))
+              for k in range(seg)] for r, z in profile]
+    for i in range(len(rings)):
+        a_, b2 = rings[i], rings[(i + 1) % len(rings)]
+        for k in range(seg):
+            bm.faces.new((a_[k], a_[(k + 1) % seg], b2[(k + 1) % seg], b2[k]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me); bm.free()
+    me.shade_smooth()
+    try:
+        me.set_sharpness_by_angle(angle=math.radians(40))
+    except Exception:
+        pass
+    me.materials.append(mat_)
+    ob = bpy.data.objects.new(name, me)
+    scene.collection.objects.link(ob)
+    ob.location, ob.rotation_euler = loc, rot
+    return attach(ob, parent)
+
+
+def bell_profile(r_ch, l_ch, r_t, r_e, l_b, wall, n=14):
+    """Chamber, converging section, throat, bell (steep start, flattening to
+    the exit; Rao-like), exhaust lip, then back up the inside. z down = -."""
+    out = [(r_ch, 0.0), (r_ch, -l_ch), (r_t + wall, -l_ch - 0.6 * (r_ch - r_t))]
+    zt = -l_ch - 0.6 * (r_ch - r_t)
+    bell = [(r_t + (r_e - r_t) * (1 - (1 - t) ** 2.3), zt - l_b * t) for t in
+            (i / n for i in range(1, n + 1))]
+    out += [(r + wall, z) for r, z in bell]
+    inner = [(r, z) for r, z in reversed(bell)] + [(r_t, zt), (r_ch - wall, -l_ch), (r_ch - wall, 0.0)]
+    return out + inner
+
+
 def prim(kind, name, mat_, loc, rot=(0, 0, 0), parent=None, **kw):
     getattr(bpy.ops.mesh, f"primitive_{kind}_add")(**kw)
     ob = bpy.context.active_object
@@ -659,8 +703,116 @@ rt.inputs["Brick Width"].default_value = 0.05
 rt.inputs["Row Height"].default_value = 0.05
 n_.links.new(obj_coords(n_, scale=(1, 1, 1)), rt.inputs["Vector"])
 bump(n_, b_, rt.outputs["Fac"], 0.3, 0.0008)
-nozzle, _, _ = pbr("NozzleNiobium", "5A5650", 1.0, 0.4)
-cfrp, _, _ = pbr("CFRP", "2B2C30", 0.2, 0.4)
+def maths(nt_):
+    def M(op, a, b=None, c=None):
+        nd = nt_.nodes.new("ShaderNodeMath"); nd.operation = op
+        for i, x in enumerate((a, b, c)):
+            if x is None:
+                continue
+            if isinstance(x, (int, float)):
+                nd.inputs[i].default_value = x
+            else:
+                nt_.links.new(x, nd.inputs[i])
+        return nd.outputs[0]
+    return M
+
+
+# Bus MLI blanket (owner round 3): crinkled foil with real geometry. Subdivided
+# meshes are displaced by +-1.5 mm (soft puffs and sharp creases) and a finer
+# crease bump on top; Kapton-tape seams every ~13 cm.
+bus_mli, n_, b_ = pbr("BusMLI", "E7B562", 1.0, 0.18)
+M = maths(n_)
+co_ = obj_coords(n_)
+nz1 = n_.nodes.new("ShaderNodeTexNoise")  # broad puffs
+nz1.inputs["Scale"].default_value = 9.0
+nz1.inputs["Detail"].default_value = 2.0
+n_.links.new(co_, nz1.inputs["Vector"])
+nz2 = n_.nodes.new("ShaderNodeTexNoise")  # creases: ridged noise
+nz2.inputs["Scale"].default_value = 28.0
+nz2.inputs["Detail"].default_value = 5.0
+nz2.inputs["Roughness"].default_value = 0.55
+nz2.inputs["Distortion"].default_value = 0.6
+n_.links.new(co_, nz2.inputs["Vector"])
+ridge = M("SUBTRACT", 1.0, M("MULTIPLY", M("ABSOLUTE", M("SUBTRACT", nz2.outputs["Fac"], 0.5)), 2.0))
+ridge = M("POWER", ridge, 3.0)
+seam = n_.nodes.new("ShaderNodeTexBrick")  # tape seams (0 on the seam)
+seam.offset = 0.5
+seam.inputs["Mortar Size"].default_value = 0.004
+seam.inputs["Mortar Smooth"].default_value = 0.6
+for k, v_ in (("Color1", (1, 1, 1, 1)), ("Color2", (1, 1, 1, 1)), ("Mortar", (0, 0, 0, 1))):
+    seam.inputs[k].default_value = v_
+seam.inputs["Brick Width"].default_value = 0.13
+seam.inputs["Row Height"].default_value = 0.11
+n_.links.new(co_, seam.inputs["Vector"])
+hgt = M("MULTIPLY_ADD", ridge, 0.55, M("MULTIPLY", nz1.outputs["Fac"], 0.8))
+hgt = M("MULTIPLY", hgt, M("MULTIPLY_ADD", seam.outputs["Fac"], 0.7, 0.3))  # pulled in at seams
+dsp = n_.nodes.new("ShaderNodeDisplacement")
+dsp.inputs["Midlevel"].default_value = 0.5
+dsp.inputs["Scale"].default_value = 0.003
+n_.links.new(hgt, dsp.inputs["Height"])
+n_.links.new(dsp.outputs[0], n_.nodes["Material Output"].inputs["Displacement"])
+fine = n_.nodes.new("ShaderNodeTexNoise")
+fine.inputs["Scale"].default_value = 140.0
+fine.inputs["Detail"].default_value = 3.0
+n_.links.new(co_, fine.inputs["Vector"])
+bump(n_, b_, fine.outputs["Fac"], 0.25, 0.0006)
+tape = n_.nodes.new("ShaderNodeMix"); tape.data_type = "RGBA"  # seams: duller amber tape
+n_.links.new(seam.outputs["Fac"], tape.inputs["Factor"])
+tape.inputs["A"].default_value = lin("B07A35")
+tape.inputs["B"].default_value = lin("E7B562")
+n_.links.new(tape.outputs["Result"], b_.inputs["Base Color"])
+n_.links.new(M("MULTIPLY_ADD", seam.outputs["Fac"], -0.3, 0.48), b_.inputs["Roughness"])
+bus_mli.displacement_method = "BOTH"
+
+# Thrusters: silicide-coated niobium (dark grey, satin), lighter inside the bell.
+nozzle, _, _ = pbr("NozzleNiobium", "3E3B38", 0.7, 0.5)
+valve, _, _ = pbr("ValveSteel", "9A9C9E", 1.0, 0.3)
+
+# Carbon fibre: 2x2 twill of 3 mm tows under an epoxy clear coat. Projection
+# picks the object-space plane facing the normal (tows along tube/strut axes).
+cfrp, n_, b_ = pbr("CFRP", "1A1B1E", 0.0, 0.4)
+M = maths(n_)
+tc_ = n_.nodes.new("ShaderNodeTexCoord")
+sp_ = n_.nodes.new("ShaderNodeSeparateXYZ"); n_.links.new(tc_.outputs["Object"], sp_.inputs[0])
+sn_ = n_.nodes.new("ShaderNodeSeparateXYZ"); n_.links.new(tc_.outputs["Normal"], sn_.inputs[0])
+ax_, ay_, az_ = (M("ABSOLUTE", sn_.outputs[k]) for k in "XYZ")
+f_top = M("GREATER_THAN", az_, M("MAXIMUM", ax_, ay_))
+f_x = M("GREATER_THAN", ax_, ay_)
+TOW = 0.003
+
+
+def pick(c_xy, c_yz, c_xz):
+    return M("MULTIPLY_ADD", f_top, M("SUBTRACT", c_xy, M("MULTIPLY_ADD", f_x, M("SUBTRACT", c_yz, c_xz), c_xz)),
+             M("MULTIPLY_ADD", f_x, M("SUBTRACT", c_yz, c_xz), c_xz))
+
+
+X_, Y_, Z_ = sp_.outputs["X"], sp_.outputs["Y"], sp_.outputs["Z"]
+ua = M("DIVIDE", pick(X_, Y_, X_), TOW)
+ub = M("DIVIDE", pick(Y_, Z_, Z_), TOW)
+ci, cj = M("FLOOR", ua), M("FLOOR", ub)
+warp = M("LESS_THAN", M("FLOORED_MODULO", M("SUBTRACT", cj, ci), 4.0), 2.0)  # warp tow on top
+fa, fb = M("FRACT", ua), M("FRACT", ub)
+across = M("MULTIPLY_ADD", warp, M("SUBTRACT", fa, fb), fb)  # position across the visible tow
+crown = M("SINE", M("MULTIPLY", across, math.pi))
+fib = n_.nodes.new("ShaderNodeTexWhiteNoise"); fib.noise_dimensions = "1D"  # fibre streaks
+n_.links.new(M("FLOOR", M("MULTIPLY", across, 12.0)), fib.inputs["W"])
+sheen = n_.nodes.new("ShaderNodeMix"); sheen.data_type = "RGBA"
+n_.links.new(warp, sheen.inputs["Factor"])
+sheen.inputs["A"].default_value = lin("17181B")
+sheen.inputs["B"].default_value = lin("34363B")
+dk = n_.nodes.new("ShaderNodeMix"); dk.data_type = "RGBA"; dk.blend_type = "MULTIPLY"
+dk.inputs["Factor"].default_value = 1.0
+n_.links.new(sheen.outputs["Result"], dk.inputs["A"])
+shade = n_.nodes.new("ShaderNodeCombineColor")
+g_ = M("MULTIPLY_ADD", M("MULTIPLY", crown, M("MULTIPLY_ADD", fib.outputs["Value"], 0.4, 0.6)), 0.6, 0.4)
+for k in ("Red", "Green", "Blue"):
+    n_.links.new(g_, shade.inputs[k])
+n_.links.new(shade.outputs[0], dk.inputs["B"])
+n_.links.new(dk.outputs["Result"], b_.inputs["Base Color"])
+b_.inputs["Coat Weight"].default_value = 1.0
+b_.inputs["Coat Roughness"].default_value = 0.06
+b_.inputs["Roughness"].default_value = 0.35
+bump(n_, b_, M("MULTIPLY", crown, M("MULTIPLY_ADD", fib.outputs["Value"], 0.2, 0.8)), 0.5, 0.0004)
 radome, _, _ = pbr("Radome", "D8D6CC", 0.0, 0.6)
 
 # solar cells: triple-junction GaAs (blue-black, cropped corners, silver
@@ -670,18 +822,7 @@ PANEL_L, PANEL_W, PANEL_T = 0.40, 0.36, 0.018
 NX, NY, MARGIN = 5, 9, 0.03
 
 
-def M(op, a, b=None, c=None):
-    nd = n_.nodes.new("ShaderNodeMath"); nd.operation = op
-    for i, x in enumerate((a, b, c)):
-        if x is None:
-            continue
-        if isinstance(x, (int, float)):
-            nd.inputs[i].default_value = x
-        else:
-            n_.links.new(x, nd.inputs[i])
-    return nd.outputs[0]
-
-
+M = maths(n_)
 tcc = n_.nodes.new("ShaderNodeTexCoord")
 sxyz = n_.nodes.new("ShaderNodeSeparateXYZ")
 n_.links.new(tcc.outputs["Generated"], sxyz.inputs[0])
@@ -735,20 +876,24 @@ rb.inputs["Row Height"].default_value = 0.09
 n_.links.new(obj_coords(n_), rb.inputs["Vector"])
 bump(n_, b_, rb.outputs["Fac"], -0.5, 0.002)
 
-# bus body, top deck, radiators
-box("BusBody", (BX1 - BX0, BY1 - BY0, BZ1 - BZ0), (BXC, BYC, BZC), [gold], bevel=0.006)
-box("BusDeck", (BX1 - BX0 + 0.012, BY1 - BY0 + 0.012, 0.008), (BXC, BYC, BZ1 + 0.002), [bus_alu])
+# bus body (MLI on every face incl. the top deck under the base), radiators
+subdiv(box("BusBody", (BX1 - BX0, BY1 - BY0, BZ1 - BZ0), (BXC, BYC, BZC), [bus_mli],
+           bevel=0.008), 6)
 for sgn, y in ((-1, BY0), (1, BY1)):
     box(f"Radiator{'+' if sgn > 0 else '-'}Y", (BX1 - BX0 - 0.03, 0.004, BZ1 - BZ0 - 0.05),
-        (BXC, y + sgn * 0.002, BZC + 0.01), [radiator])
-# bottom: launch-adapter ring, main thruster, four RCS thrusters
+        (BXC, y + sgn * 0.0035, BZC + 0.01), [radiator])
+# bottom: launch-adapter ring, bell main engine with valve body, 4 canted RCS
 prim("cylinder", "AdapterRing", bus_alu, (BXC, BYC, BZ0 - 0.012), radius=0.085,
      depth=0.024, vertices=64)
-prim("cone", "MainNozzle", nozzle, (BXC, BYC, BZ0 - 0.06), radius1=0.038, radius2=0.014,
-     depth=0.07, vertices=48)
+prim("cylinder", "EngineValve", valve, (BXC, BYC, BZ0 - 0.008), radius=0.012, depth=0.016,
+     vertices=32)
+lathe("MainEngine", bell_profile(0.016, 0.022, 0.007, 0.036, 0.075, 0.0012), nozzle,
+      (BXC, BYC, BZ0 - 0.016))
 for i, (dx, dy) in enumerate(((1, 1), (1, -1), (-1, 1), (-1, -1))):
-    prim("cone", f"RCS{i}", nozzle, (BXC + dx * 0.09, BYC + dy * 0.17, BZ0 - 0.012),
-         radius1=0.009, radius2=0.004, depth=0.022, vertices=24)
+    x_, y_ = BXC + dx * 0.085, BYC + dy * 0.165
+    box(f"RCSBracket{i}", (0.016, 0.016, 0.01), (x_, y_, BZ0 - 0.004), [bus_alu])
+    lathe(f"RCS{i}", bell_profile(0.0045, 0.008, 0.0018, 0.0075, 0.014, 0.0005, n=10), nozzle,
+          (x_, y_, BZ0 - 0.009), rot=(math.radians(-25 * dy), math.radians(25 * dx), 0), seg=32)
 # star trackers on the -Y face (black baffles), patch antennas on the +X face
 for i, dx in enumerate((-0.06, 0.04)):
     y = BY0 - 0.004
@@ -766,8 +911,8 @@ TILT = math.atan2(-SUN_LOCAL.y, SUN_LOCAL.z)
 print("WING_TILT_DEG %.1f" % math.degrees(TILT))
 for sgn, xface in ((1, BX1), (-1, BX0)):
     tag = "Near" if sgn > 0 else "Far"
-    prim("cylinder", f"SADA{tag}", nozzle, (xface + sgn * 0.02, BYC, BZC),
-         rot=(0, math.radians(90), 0), radius=0.028, depth=0.04, vertices=32)
+    subdiv(prim("cylinder", f"SADA{tag}", bus_mli, (xface + sgn * 0.02, BYC, BZC),
+                rot=(0, math.radians(90), 0), radius=0.03, depth=0.04, vertices=48), 3)
     wing = bpy.data.objects.new(f"Wing{tag}", None)
     scene.collection.objects.link(wing)
     wing.location = (xface + sgn * 0.04, BYC, BZC)
