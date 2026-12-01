@@ -650,7 +650,7 @@ def lathe(name, profile, mat_, loc, rot=(0, 0, 0), parent=None, seg=48):
     bm.to_mesh(me); bm.free()
     me.shade_smooth()
     try:
-        me.set_sharpness_by_angle(angle=math.radians(40))
+        me.set_sharpness_by_angle(angle=math.radians(60))
     except Exception:
         pass
     me.materials.append(mat_)
@@ -660,16 +660,47 @@ def lathe(name, profile, mat_, loc, rot=(0, 0, 0), parent=None, seg=48):
     return attach(ob, parent)
 
 
-def bell_profile(r_ch, l_ch, r_t, r_e, l_b, wall, n=14):
-    """Chamber, converging section, throat, bell (steep start, flattening to
-    the exit; Rao-like), exhaust lip, then back up the inside. z down = -."""
-    out = [(r_ch, 0.0), (r_ch, -l_ch), (r_t + wall, -l_ch - 0.6 * (r_ch - r_t))]
-    zt = -l_ch - 0.6 * (r_ch - r_t)
-    bell = [(r_t + (r_e - r_t) * (1 - (1 - t) ** 2.3), zt - l_b * t) for t in
-            (i / n for i in range(1, n + 1))]
-    out += [(r + wall, z) for r, z in bell]
-    inner = [(r, z) for r, z in reversed(bell)] + [(r_t, zt), (r_ch - wall, -l_ch), (r_ch - wall, 0.0)]
-    return out + inner
+def bell_profile(r_t, eps, wall, r_ch_ratio=1.7, n_bell=32, lip=True):
+    """Thrust-optimised (Rao) bell, revolved closed loop (r, z), z down = -.
+    Outside: cylindrical chamber, rounded converging section, throat arc
+    (1.5 r_t upstream, 0.382 r_t downstream), then a parabolic bell from a 35
+    deg start angle to an 8 deg exit angle over 80% of a 15 deg cone length,
+    so the outside visibly narrows at the throat and flares out to the exit.
+    The inside follows the same contour one wall thickness in."""
+    r_e = r_t * math.sqrt(eps)
+    r_ch = r_t * r_ch_ratio
+    th_n, th_e = math.radians(35), math.radians(8)
+    L = 0.8 * (r_e - r_t) / math.tan(math.radians(15))
+    # converging: chamber wall -> 30 deg cone -> throat arc (radius 1.5 r_t)
+    Rc = 1.5 * r_t
+    conv = []
+    for k in range(9):  # arc from -30 deg (downstream end of the cone) to 0 deg (throat)
+        a_ = math.radians(-30 + 30 * k / 8)
+        conv.append((r_t + Rc * (1 - math.cos(a_)), Rc * math.sin(a_)))
+    z_cone0 = conv[0][1] - (r_ch - conv[0][0]) / math.tan(math.radians(30))
+    pts = [(r_ch, z_cone0 - 1.2 * r_ch), (r_ch, z_cone0)] + conv
+    Rd = 0.382 * r_t  # downstream throat arc to the bell start angle
+    for k in range(1, 7):
+        a_ = th_n * k / 6
+        pts.append((r_t + Rd * (1 - math.cos(a_)), Rd * math.sin(a_)))
+    xN, yN = pts[-1][1], pts[-1][0]
+    xE, yE = L, r_e
+    # quadratic Bezier between N and E with tangents th_n, th_e
+    m1, m2 = math.tan(th_n), math.tan(th_e)
+    xQ = (yE - m2 * xE - yN + m1 * xN) / (m1 - m2)
+    yQ = yN + m1 * (xQ - xN)
+    for k in range(1, n_bell + 1):
+        t = k / n_bell
+        x = (1 - t) ** 2 * xN + 2 * t * (1 - t) * xQ + t * t * xE
+        y = (1 - t) ** 2 * yN + 2 * t * (1 - t) * yQ + t * t * yE
+        pts.append((y, x))
+    z0 = pts[0][1]
+    inner = [(r, z - z0) for r, z in pts]              # gas side
+    outer = [(r + wall, z - z0) for r, z in pts]       # outside skin
+    if lip:  # small stiffening band at the exit
+        outer[-1] = (outer[-1][0] + wall, outer[-1][1])
+    loop = [(r, -z) for r, z in outer] + [(r, -z) for r, z in reversed(inner)]
+    return loop
 
 
 def prim(kind, name, mat_, loc, rot=(0, 0, 0), parent=None, **kw):
@@ -717,51 +748,42 @@ def maths(nt_):
     return M
 
 
-# Bus MLI blanket (owner round 3): crinkled foil with real geometry. Subdivided
-# meshes are displaced by +-1.5 mm (soft puffs and sharp creases) and a finer
-# crease bump on top; Kapton-tape seams every ~13 cm.
-bus_mli, n_, b_ = pbr("BusMLI", "E7B562", 1.0, 0.18)
+# Bus MLI blanket. Owner round 4: same foil as the frame/DexArm base (a copy of
+# GoldMLI: identical colour, roughness and crease bump) plus gentle real
+# displacement (+-0.6 mm soft puffs and a few creases) and faint tape seams
+# (indent only, no colour change). Round 3 was too crinkly and too dark.
+bus_mli = gold.copy()
+bus_mli.name = "BusMLI"
+n_ = bus_mli.node_tree
 M = maths(n_)
 co_ = obj_coords(n_)
 nz1 = n_.nodes.new("ShaderNodeTexNoise")  # broad puffs
-nz1.inputs["Scale"].default_value = 9.0
-nz1.inputs["Detail"].default_value = 2.0
+nz1.inputs["Scale"].default_value = 6.0
+nz1.inputs["Detail"].default_value = 1.5
 n_.links.new(co_, nz1.inputs["Vector"])
-nz2 = n_.nodes.new("ShaderNodeTexNoise")  # creases: ridged noise
-nz2.inputs["Scale"].default_value = 28.0
-nz2.inputs["Detail"].default_value = 5.0
-nz2.inputs["Roughness"].default_value = 0.55
-nz2.inputs["Distortion"].default_value = 0.6
+nz2 = n_.nodes.new("ShaderNodeTexNoise")  # occasional creases: ridged noise
+nz2.inputs["Scale"].default_value = 14.0
+nz2.inputs["Detail"].default_value = 3.0
+nz2.inputs["Roughness"].default_value = 0.45
 n_.links.new(co_, nz2.inputs["Vector"])
 ridge = M("SUBTRACT", 1.0, M("MULTIPLY", M("ABSOLUTE", M("SUBTRACT", nz2.outputs["Fac"], 0.5)), 2.0))
-ridge = M("POWER", ridge, 3.0)
+ridge = M("POWER", ridge, 5.0)
 seam = n_.nodes.new("ShaderNodeTexBrick")  # tape seams (0 on the seam)
 seam.offset = 0.5
-seam.inputs["Mortar Size"].default_value = 0.004
+seam.inputs["Mortar Size"].default_value = 0.003
 seam.inputs["Mortar Smooth"].default_value = 0.6
 for k, v_ in (("Color1", (1, 1, 1, 1)), ("Color2", (1, 1, 1, 1)), ("Mortar", (0, 0, 0, 1))):
     seam.inputs[k].default_value = v_
 seam.inputs["Brick Width"].default_value = 0.13
 seam.inputs["Row Height"].default_value = 0.11
 n_.links.new(co_, seam.inputs["Vector"])
-hgt = M("MULTIPLY_ADD", ridge, 0.55, M("MULTIPLY", nz1.outputs["Fac"], 0.8))
-hgt = M("MULTIPLY", hgt, M("MULTIPLY_ADD", seam.outputs["Fac"], 0.7, 0.3))  # pulled in at seams
+hgt = M("MULTIPLY_ADD", ridge, 0.35, M("MULTIPLY", nz1.outputs["Fac"], 0.8))
+hgt = M("MULTIPLY", hgt, M("MULTIPLY_ADD", seam.outputs["Fac"], 0.5, 0.5))
 dsp = n_.nodes.new("ShaderNodeDisplacement")
 dsp.inputs["Midlevel"].default_value = 0.5
-dsp.inputs["Scale"].default_value = 0.003
+dsp.inputs["Scale"].default_value = 0.0012
 n_.links.new(hgt, dsp.inputs["Height"])
 n_.links.new(dsp.outputs[0], n_.nodes["Material Output"].inputs["Displacement"])
-fine = n_.nodes.new("ShaderNodeTexNoise")
-fine.inputs["Scale"].default_value = 140.0
-fine.inputs["Detail"].default_value = 3.0
-n_.links.new(co_, fine.inputs["Vector"])
-bump(n_, b_, fine.outputs["Fac"], 0.25, 0.0006)
-tape = n_.nodes.new("ShaderNodeMix"); tape.data_type = "RGBA"  # seams: duller amber tape
-n_.links.new(seam.outputs["Fac"], tape.inputs["Factor"])
-tape.inputs["A"].default_value = lin("B07A35")
-tape.inputs["B"].default_value = lin("E7B562")
-n_.links.new(tape.outputs["Result"], b_.inputs["Base Color"])
-n_.links.new(M("MULTIPLY_ADD", seam.outputs["Fac"], -0.3, 0.48), b_.inputs["Roughness"])
 bus_mli.displacement_method = "BOTH"
 
 # Thrusters: silicide-coated niobium (dark grey, satin), lighter inside the bell.
@@ -887,12 +909,11 @@ prim("cylinder", "AdapterRing", bus_alu, (BXC, BYC, BZ0 - 0.012), radius=0.085,
      depth=0.024, vertices=64)
 prim("cylinder", "EngineValve", valve, (BXC, BYC, BZ0 - 0.008), radius=0.012, depth=0.016,
      vertices=32)
-lathe("MainEngine", bell_profile(0.016, 0.022, 0.007, 0.036, 0.075, 0.0012), nozzle,
-      (BXC, BYC, BZ0 - 0.016))
+lathe("MainEngine", bell_profile(0.0065, 25, 0.0012), nozzle, (BXC, BYC, BZ0 - 0.016), seg=64)
 for i, (dx, dy) in enumerate(((1, 1), (1, -1), (-1, 1), (-1, -1))):
     x_, y_ = BXC + dx * 0.085, BYC + dy * 0.165
     box(f"RCSBracket{i}", (0.016, 0.016, 0.01), (x_, y_, BZ0 - 0.004), [bus_alu])
-    lathe(f"RCS{i}", bell_profile(0.0045, 0.008, 0.0018, 0.0075, 0.014, 0.0005, n=10), nozzle,
+    lathe(f"RCS{i}", bell_profile(0.0022, 20, 0.0005, n_bell=20), nozzle,
           (x_, y_, BZ0 - 0.009), rot=(math.radians(-25 * dy), math.radians(25 * dx), 0), seg=32)
 # star trackers on the -Y face (black baffles), patch antennas on the +X face
 for i, dx in enumerate((-0.06, 0.04)):

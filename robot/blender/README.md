@@ -14,9 +14,9 @@ base box and the bus; STS3215 servos near-black anodised (#1E1F22); grippers,
 fixed jaws and the DexArm print head safety orange (#FF6A13). Lighting: one
 hard sun key, very little ambient, faint blue Earth bounce from the left.
 Spacecraft bus under the base (0.23 x 0.40 x 0.28 m, no longer than the base),
-attached to it so it moves with the crawl: crinkled MLI blanket on every face
-including the top deck (real displacement, taped seams), white tiled radiators,
-adapter ring, bell-nozzle main engine and 4 canted bell RCS thrusters, star
+attached to it so it moves with the crawl: the same MLI foil as the frame on every face
+including the top deck (gentle displacement, faint taped seams), white tiled radiators,
+adapter ring, Rao-contour bell main engine and 4 canted bell RCS thrusters (bell outside and inside), star
 trackers, patch antennas; two solar wings (MLI-wrapped drive stubs, 2x2 twill
 carbon-fibre yoke + 3 panels of GaAs cells with cover glass, ribbed white backs) along +-X,
 one toward the camera and one behind the robot, tilted to the sun. Visual only.
