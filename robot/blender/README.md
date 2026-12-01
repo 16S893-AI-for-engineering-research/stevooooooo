@@ -6,10 +6,18 @@ older printed sections) and the robot crawls one pitch along it. Storyline: the
 DexArm finishes the final layer on the tube's newest face (during the 2 s
 zoom-in), stows, the arms regrip-crawl one pitch, then the DexArm starts the next
 section on the same face. The prints are pretend spiral beads followed by DexArm
-position IK (visual only: no G-code, not collision-checked). Printed parts are
-white plastic, STS3215 servos black; no DexArm claw gripper. Fixed 3/4 side
-camera. Backdrop: orbit (star map, textured Earth on the left of the frame,
-clouds, thin limb band on the sunlit side).
+position IK (visual only: no G-code, not collision-checked). Materials by function
+(owner 2026-12-01): tube/boom and print beads matte white quilted thermal
+blanket (#E8E8E4), frame and DexArm base gold MLI foil (#C8A24A, crinkled),
+arm links brushed aluminium (#A8ABAE), servos, camera mounts and the DexArm
+head near-black anodised (#1E1F22), grippers and fixed jaws safety orange
+(#FF6A13); no DexArm claw gripper. Lighting: one hard sun key, very little
+ambient, faint blue Earth bounce from the left. Fixed 3/4 side camera.
+Backdrop: orbit (star map; Earth on the left lit by the same sun, cloud shell
+15 km up casting shadows, 100 km Rayleigh + Mie scattering volume with
+exponential falloff; small bloom). Renders with Cycles (OptiX GPU if present;
+~25 s/frame on an RTX 3050 Ti, ~4 h for the 552-frame video; use `--samples` to trade
+quality for time).
 
 ## Textures (not committed; download once into `out/blender/tex/`)
 
@@ -32,6 +40,7 @@ B="/mnt/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"
 "$B" -b --python "$(wslpath -w blender/blender_crawl_scene.py)" -- --data "$(wslpath -w out/blender)"
 # -> out/blender/inchworm_crawl.blend + inchworm_crawl.mp4 (EEVEE 1280x720 30 fps, 13.4 s)
 # --still N renders one PNG frame; --no-render only saves the .blend;
+# --samples S (default 96, adaptive + denoised); --sun x,y,z (default 2,1,3);
 # --earth-lat / --earth-lon (deg, default 12 / -25 = tropical Atlantic) choose the
 # region shown next to the limb.
 ```

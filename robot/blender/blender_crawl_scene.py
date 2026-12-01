@@ -1,13 +1,15 @@
 """Blender scene for the inchworm crawl (run INSIDE Blender, not with uv).
 
 Input: ``out/blender/crawl_data.npz`` + ``crawl_frames.json`` from
-``blender_crawl_export.py``. Builds the cell (all links in white plastic), a
+``blender_crawl_export.py``. Builds the cell (materials by function: white quilted blanket on the tube, gold
+MLI frame/DexArm base, brushed-aluminium links, dark anodised servos, orange
+grippers), a
 long stationary tube (older printed sections behind the robot), a procedural
-Earth-orbit backdrop (star map, textured Earth, atmosphere), a fixed 3/4 elevated camera, and keys
+Earth-orbit backdrop (star map, sun-lit textured Earth with cloud shell and a Rayleigh/Mie scattering atmosphere), a fixed 3/4 elevated camera, and keys
 the robot motion from the validated AA-45 timeline. Saves a .blend and,
-unless --no-render, renders an MP4 (EEVEE, 1280x720, 30 fps).
+unless --no-render, renders an MP4 (Cycles, 1280x720, 30 fps).
 
-    blender.exe -b --python blender_crawl_scene.py -- --data <dir> [--still N] [--no-render]
+    blender.exe -b --python blender_crawl_scene.py -- --data <dir> [--still N] [--samples S] [--no-render]
 """
 import json
 import math
@@ -29,6 +31,7 @@ DATA = arg("--data")
 STILL = arg("--still")
 NO_RENDER = "--no-render" in argv
 FPS = 30
+JAW_Y = -0.05   # wrist-frame y below which the wrist mesh is the fixed jaw
 # Owner 2026-11-24 storyline: the final layer of the current section finishes
 # (during the zoom-in), which triggers the regrip crawl; after the crawl the
 # DexArm starts printing the next section on the same tube face.
@@ -54,23 +57,101 @@ scene = bpy.context.scene
 scene.render.fps = FPS
 scene.frame_start, scene.frame_end = 1, DURATION
 
-# --- material: white plastic ----------------------------------------------
-mat = bpy.data.materials.new("WhitePlastic")
-mat.use_nodes = True
-bsdf = mat.node_tree.nodes.get("Principled BSDF")
-bsdf.inputs["Base Color"].default_value = (0.86, 0.86, 0.85, 1)
-bsdf.inputs["Roughness"].default_value = 0.38
-for k, v in (("Coat Weight", 0.25), ("Coat Roughness", 0.15),
-             ("Subsurface Weight", 0.05), ("Specular IOR Level", 0.5)):
-    if k in bsdf.inputs:
-        bsdf.inputs[k].default_value = v
+# --- materials by function (owner 2026-12-01 restyle) ---------------------
+# Only the boom (tube) is white. Colours are sRGB hex converted to linear.
+def lin(h):
+    c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c) + (1.0,)
 
-# Owner 2026-11-24: all STS3215 servos black (semi-gloss plastic housing).
-servo_mat = bpy.data.materials.new("BlackServo")
-servo_mat.use_nodes = True
-sb = servo_mat.node_tree.nodes.get("Principled BSDF")
-sb.inputs["Base Color"].default_value = (0.018, 0.018, 0.02, 1)
-sb.inputs["Roughness"].default_value = 0.45
+
+def pbr(name, hexcol, metallic, rough, spec=0.5):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt_ = m.node_tree
+    b = nt_.nodes.get("Principled BSDF")
+    b.inputs["Base Color"].default_value = lin(hexcol)
+    b.inputs["Metallic"].default_value = metallic
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Specular IOR Level"].default_value = spec
+    return m, nt_, b
+
+
+def bump(nt_, b, height_socket, strength, distance):
+    bm = nt_.nodes.new("ShaderNodeBump")
+    bm.inputs["Strength"].default_value = strength
+    bm.inputs["Distance"].default_value = distance
+    nt_.links.new(height_socket, bm.inputs["Height"])
+    nt_.links.new(bm.outputs["Normal"], b.inputs["Normal"])
+    return bm
+
+
+def obj_coords(nt_, scale=(1, 1, 1)):
+    tc = nt_.nodes.new("ShaderNodeTexCoord")
+    mp = nt_.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = scale
+    nt_.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+    return mp.outputs["Vector"]
+
+
+# 1. Boom: matte white thermal blanket, quilted (Voronoi pillows, ~2.5 cm cells,
+#    stitch lines sunk) with fine fabric wrinkles.
+mat, n_, b_ = pbr("BoomBlanket", "E8E8E4", 0.0, 0.8, spec=0.3)
+vo = n_.nodes.new("ShaderNodeTexVoronoi")
+vo.feature = "DISTANCE_TO_EDGE"
+vo.inputs["Scale"].default_value = 40.0
+n_.links.new(obj_coords(n_), vo.inputs["Vector"])
+pil = n_.nodes.new("ShaderNodeMapRange")  # pillow profile: flat-topped, sunk at the seams
+pil.inputs["From Max"].default_value = 0.12
+n_.links.new(vo.outputs["Distance"], pil.inputs["Value"])
+wr = n_.nodes.new("ShaderNodeTexNoise")
+wr.inputs["Scale"].default_value = 260.0
+wr.inputs["Detail"].default_value = 4.0
+n_.links.new(obj_coords(n_), wr.inputs["Vector"])
+hsum = n_.nodes.new("ShaderNodeMath"); hsum.operation = "MULTIPLY_ADD"
+n_.links.new(wr.outputs["Fac"], hsum.inputs[0]); hsum.inputs[1].default_value = 0.15
+n_.links.new(pil.outputs["Result"], hsum.inputs[2])
+bump(n_, b_, hsum.outputs[0], 0.35, 0.002)
+
+# 2. Gold MLI / Kapton foil: frame + DexArm base box; crinkled normals.
+gold, n_, b_ = pbr("GoldMLI", "C8A24A", 0.9, 0.3)
+cr = n_.nodes.new("ShaderNodeTexVoronoi")
+cr.feature = "F1"; cr.distance = "EUCLIDEAN"
+cr.inputs["Scale"].default_value = 90.0
+n_.links.new(obj_coords(n_), cr.inputs["Vector"])
+cn = n_.nodes.new("ShaderNodeTexNoise")
+cn.inputs["Scale"].default_value = 35.0
+cn.inputs["Detail"].default_value = 8.0
+cn.inputs["Roughness"].default_value = 0.65
+n_.links.new(obj_coords(n_), cn.inputs["Vector"])
+cm_ = n_.nodes.new("ShaderNodeMath"); cm_.operation = "MULTIPLY_ADD"
+n_.links.new(cr.outputs["Distance"], cm_.inputs[0]); cm_.inputs[1].default_value = 0.5
+n_.links.new(cn.outputs["Fac"], cm_.inputs[2])
+bump(n_, b_, cm_.outputs[0], 0.45, 0.001)
+
+# 3. Brushed aluminium: arm links. Anisotropic highlight along the object Z
+#    axis plus fine grooves (noise stretched along Z).
+alu, n_, b_ = pbr("BrushedAluminium", "A8ABAE", 1.0, 0.4)
+if "Anisotropic" in b_.inputs:
+    b_.inputs["Anisotropic"].default_value = 0.6
+    tg = n_.nodes.new("ShaderNodeTangent")
+    tg.direction_type = "RADIAL"; tg.axis = "Z"
+    n_.links.new(tg.outputs["Tangent"], b_.inputs["Tangent"])
+gr = n_.nodes.new("ShaderNodeTexNoise")
+gr.inputs["Scale"].default_value = 1.0
+gr.inputs["Detail"].default_value = 2.0
+n_.links.new(obj_coords(n_, scale=(4000, 4000, 20)), gr.inputs["Vector"])
+bump(n_, b_, gr.outputs["Fac"], 0.08, 0.0005)
+
+# 4. Servos / joints, camera mounts and the DexArm head: near-black anodised.
+servo_mat, _, _ = pbr("AnodisedServo", "1E1F22", 0.5, 0.5)
+
+# 5. Grippers: safety-orange accent (only here).
+grip, _, _ = pbr("GripperOrange", "FF6A13", 0.0, 0.5)
+
+BODY = {"baseforreal": gold, "B_Fix": gold, "B_Rot": gold,
+        "EE": servo_mat, "lasercamera": servo_mat,
+        "left_camera_mount": servo_mat, "right_camera_mount": servo_mat,
+        "left_gripper": grip, "right_gripper": grip}
 
 
 def make_mesh(name, link):
@@ -84,12 +165,18 @@ def make_mesh(name, link):
         me.set_sharpness_by_angle(angle=math.radians(35))
     except Exception:
         pass
-    me.materials.append(mat)
+    me.materials.append(mat if link == meta["tube_link"] else BODY.get(link, alu))
+    idx = np.zeros(len(f), dtype=np.int32)
     mk = f"{link}__m"
     if mk in arr.files and arr[mk].any():
         me.materials.append(servo_mat)
-        me.polygons.foreach_set("material_index", arr[mk].astype(np.int32))
-        me.update()
+        idx[arr[mk].astype(bool)] = 1
+    if link.endswith("_wrist"):  # the fixed jaw (wrist end beyond the servo)
+        me.materials.append(grip)
+        c = v[f].mean(axis=1)
+        idx[(idx == 0) & (c[:, 1] < JAW_Y)] = len(me.materials) - 1
+    me.polygons.foreach_set("material_index", idx)
+    me.update()
     return me
 
 
@@ -239,6 +326,8 @@ az0 = math.radians(-18)  # more side-on (0 = pure side view along -X); no orbit
 pivot.rotation_euler = (0, 0, az0)
 
 # --- lights ---------------------------------------------------------------
+# Owner 2026-12-01: one hard sun key (sharp shadows), almost no fill, and a
+# faint blue Earth bounce from the Earth side (placed after the Earth below).
 def light(name, kind, energy, loc, size=1.0, color=(1, 1, 1)):
     ld = bpy.data.lights.new(name, kind)
     ld.energy = energy
@@ -246,7 +335,7 @@ def light(name, kind, energy, loc, size=1.0, color=(1, 1, 1)):
     if kind == "AREA":
         ld.size = size
     elif kind == "SUN":
-        ld.angle = math.radians(2)
+        ld.angle = math.radians(0.53)  # the real sun disc: crisp shadows
     ob = bpy.data.objects.new(name, ld)
     ob.location = loc
     scene.collection.objects.link(ob)
@@ -255,9 +344,10 @@ def light(name, kind, energy, loc, size=1.0, color=(1, 1, 1)):
     tr.track_axis, tr.up_axis = "TRACK_NEGATIVE_Z", "UP_Y"
     return ob
 
-light("Sun", "SUN", 4.0, (2, -2, 3), color=(1.0, 0.97, 0.92))
-light("Fill", "AREA", 120, (-1.5, 1.2, 1.0), size=1.5, color=(0.75, 0.82, 1.0))
-light("Earthshine", "AREA", 160, (-0.6, 0.4, -1.2), size=2.0, color=(0.55, 0.7, 1.0))
+# Sun moved from (2,-2,3) (2026-12-01): with a sun-lit Earth the old direction
+# put the visible disc just past the terminator (night side).
+SUN_LOC = Vector([float(x) for x in arg("--sun", "2,1,3").split(",")])
+sun = light("Sun", "SUN", 5.0, SUN_LOC, color=(1.0, 0.98, 0.95))
 
 # --- world: low Earth orbit ----------------------------------------------
 # Owner 2026-11-24: realistic space, in orbit around Earth. Textures (CC BY 4.0,
@@ -319,7 +409,14 @@ bg = nt.nodes.new("ShaderNodeBackground")
 bg.inputs["Strength"].default_value = 0.22
 wout = nt.nodes.new("ShaderNodeOutputWorld")
 nt.links.new(env.outputs["Color"], bg.inputs["Color"])
-nt.links.new(bg.outputs[0], wout.inputs[0])
+# Starfield unchanged for the camera; almost no ambient light on the robot.
+amb = nt.nodes.new("ShaderNodeBackground")
+amb.inputs["Color"].default_value = (0.012, 0.013, 0.016, 1)  # very little fill
+lp = nt.nodes.new("ShaderNodeLightPath")
+wmix = nt.nodes.new("ShaderNodeMixShader")
+nt.links.new(lp.outputs["Is Camera Ray"], wmix.inputs["Fac"])
+nt.links.new(amb.outputs[0], wmix.inputs[1]); nt.links.new(bg.outputs[0], wmix.inputs[2])
+nt.links.new(wmix.outputs[0], wout.inputs[0])
 
 # Earth placement from the final camera pose: the limb runs through the chosen
 # point left of centre and the globe lies beyond it (left and slightly down).
@@ -347,10 +444,16 @@ def sphere(name, radius, mat_):
     return ob
 
 
-# The globe is far outside any shadow map, so the scene lights cannot light it
-# (it renders black). It is self-lit instead: emission = texture * Lambert term
-# for the same sun direction as the "Sun" light, so the lighting stays consistent.
-SUN_TO = Vector((2, -2, 3)).normalized()  # direction toward the sun (matches light "Sun")
+# Owner 2026-12-01: physically plausible Earth (Cycles). The globe is lit by
+# the same sun light as the robot (no self-lit emission any more), clouds sit
+# on a raised shell so they cast shadows and show parallax, and the
+# atmosphere is a Rayleigh + Mie scattering volume whose density falls off
+# exponentially with altitude. Aerial perspective near the limb, the thin
+# limb glow, its fade toward the night side and the reddened terminator band
+# come from the scattering itself.
+SUN_TO = (SUN_LOC - target.location).normalized()  # toward the sun (light "Sun" tracks the target)
+KM = EARTH_R / 6371.0                  # scene units per km at this scale
+M_PER_UNIT = 1000.0 / KM
 
 
 def lambert(n, gain=1.0, wrap=0.08):
@@ -366,7 +469,7 @@ def lambert(n, gain=1.0, wrap=0.08):
     return mr.outputs["Result"], dot.outputs["Value"]
 
 
-def emissive_material(name):
+def node_material(name):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     m.node_tree.nodes.clear()
@@ -374,84 +477,96 @@ def emissive_material(name):
     return m, m.node_tree, out
 
 
-# Surface: day map lit by the sun; city lights on the night side.
-em, n, eo = emissive_material("Earth")
+# Surface: sunlit day map (diffuse, slightly glossy oceans); city lights only
+# on the night side.
+em, n, eo = node_material("Earth")
 day = tex_node(n, "8k_earth_daymap.jpg")
 night = tex_node(n, "8k_earth_nightmap.jpg")
-lit, ndl = lambert(n, gain=1.6)
-dmul = n.nodes.new("ShaderNodeVectorMath"); dmul.operation = "SCALE"
-n.links.new(day.outputs["Color"], dmul.inputs[0]); n.links.new(lit, dmul.inputs["Scale"])
+eb = n.nodes.new("ShaderNodeBsdfPrincipled")
+n.links.new(day.outputs["Color"], eb.inputs["Base Color"])
+eb.inputs["Roughness"].default_value = 0.75
+eb.inputs["Specular IOR Level"].default_value = 0.3
+_, ndl = lambert(n)
 dark = n.nodes.new("ShaderNodeMapRange")  # night lights only where ndl < 0
 dark.inputs["From Min"].default_value = 0.0
 dark.inputs["From Max"].default_value = -0.15
 dark.inputs["To Max"].default_value = 0.6
 n.links.new(ndl, dark.inputs["Value"])
-nmul = n.nodes.new("ShaderNodeVectorMath"); nmul.operation = "SCALE"
-n.links.new(night.outputs["Color"], nmul.inputs[0]); n.links.new(dark.outputs["Result"], nmul.inputs["Scale"])
-sadd = n.nodes.new("ShaderNodeVectorMath"); sadd.operation = "ADD"
-n.links.new(dmul.outputs[0], sadd.inputs[0]); n.links.new(nmul.outputs[0], sadd.inputs[1])
-ee = n.nodes.new("ShaderNodeEmission")
-n.links.new(sadd.outputs[0], ee.inputs["Color"])
-n.links.new(ee.outputs[0], eo.inputs["Surface"])
+n.links.new(night.outputs["Color"], eb.inputs["Emission Color"])
+n.links.new(dark.outputs["Result"], eb.inputs["Emission Strength"])
+n.links.new(eb.outputs[0], eo.inputs["Surface"])
 earth = sphere("Earth", EARTH_R, em)
 
-# Clouds: sunlit white, alpha from the cloud map.
-cm, n, co = emissive_material("Clouds")
+# Clouds: white diffuse shell ~15 km up (slightly exaggerated for parallax),
+# alpha from the cloud map; casts real shadows onto the surface.
+CLOUD_R = EARTH_R + 15 * KM
+cm, n, co = node_material("Clouds")
 cl = tex_node(n, "8k_earth_clouds.jpg", non_color=True)
-clit, _ = lambert(n, gain=1.9)
-ce = n.nodes.new("ShaderNodeEmission")
-ce.inputs["Color"].default_value = (1, 1, 1, 1)
-n.links.new(clit, ce.inputs["Strength"])
-ct = n.nodes.new("ShaderNodeBsdfTransparent")
-mix = n.nodes.new("ShaderNodeMixShader")
-n.links.new(cl.outputs["Color"], mix.inputs["Fac"])
-n.links.new(ct.outputs[0], mix.inputs[1]); n.links.new(ce.outputs[0], mix.inputs[2])
-n.links.new(mix.outputs[0], co.inputs["Surface"])
-if hasattr(cm, "surface_render_method"):
-    cm.surface_render_method = "BLENDED"
-clouds = sphere("Clouds", EARTH_R * 1.004, cm)
+cb = n.nodes.new("ShaderNodeBsdfPrincipled")
+cb.inputs["Base Color"].default_value = (0.9, 0.9, 0.9, 1)
+cb.inputs["Roughness"].default_value = 1.0
+cb.inputs["Specular IOR Level"].default_value = 0.0
+n.links.new(cl.outputs["Color"], cb.inputs["Alpha"])
+n.links.new(cb.outputs[0], co.inputs["Surface"])
+clouds = sphere("Clouds", CLOUD_R, cm)
 
-# Atmosphere as seen from orbit: a thin bright band hugging the limb that
-# fades fast into black space (no wide glow), a faint haze over the disc near
-# the limb, and only on the sunlit side. Shell thickness ~100 km at scale.
-ATMO_R = EARTH_R * 1.016
-am, n, ao = emissive_material("Atmosphere")
-geo = n.nodes.new("ShaderNodeNewGeometry")
-d = n.nodes.new("ShaderNodeVectorMath"); d.operation = "DOT_PRODUCT"
-n.links.new(geo.outputs["Normal"], d.inputs[0]); n.links.new(geo.outputs["Incoming"], d.inputs[1])
-ab = n.nodes.new("ShaderNodeMath"); ab.operation = "ABSOLUTE"
-n.links.new(d.outputs["Value"], ab.inputs[0])
-# grazing = 1 - |N.I|; the Earth's limb sits at grazing = 1 - sqrt(1 - (R/ATMO_R)^2)
-g = n.nodes.new("ShaderNodeMath"); g.operation = "SUBTRACT"
-g.inputs[0].default_value = 1.0
-n.links.new(ab.outputs[0], g.inputs[1])
-limb_g = 1 - math.sqrt(1 - (EARTH_R / ATMO_R) ** 2)
-ramp = n.nodes.new("ShaderNodeValToRGB")
-els = ramp.color_ramp.elements
-els[0].position, els[0].color = 0.0, (0, 0, 0, 1)
-els[1].position, els[1].color = 1.0, (0, 0, 0, 1)
-for pos, col in ((limb_g - 0.30, (0.00, 0.00, 0.00, 1)),     # disc: clear
-                 (limb_g - 0.06, (0.05, 0.10, 0.22, 1)),     # haze toward the limb
-                 (limb_g,        (0.55, 0.80, 1.00, 1)),     # bright band on the limb
-                 (limb_g + 0.05, (0.10, 0.25, 0.75, 1)),     # deep blue just above
-                 (limb_g + 0.14, (0.00, 0.00, 0.00, 1))):    # gone into space
-    e = els.new(pos); e.color = col
-n.links.new(g.outputs[0], ramp.inputs["Fac"])
-alit, _ = lambert(n, gain=1.0, wrap=0.15)
-sc_ = n.nodes.new("ShaderNodeVectorMath"); sc_.operation = "SCALE"
-n.links.new(ramp.outputs["Color"], sc_.inputs[0]); n.links.new(alit, sc_.inputs["Scale"])
-emi = n.nodes.new("ShaderNodeEmission")
-emi.inputs["Strength"].default_value = 2.2
-n.links.new(sc_.outputs[0], emi.inputs["Color"])
-tr = n.nodes.new("ShaderNodeBsdfTransparent")
-add = n.nodes.new("ShaderNodeAddShader")
-n.links.new(emi.outputs[0], add.inputs[0]); n.links.new(tr.outputs[0], add.inputs[1])
-n.links.new(add.outputs[0], ao.inputs["Surface"])
-if hasattr(am, "surface_render_method"):
-    am.surface_render_method = "BLENDED"
+# Atmosphere: shell 100 km thick. Real sea-level coefficients converted to
+# scene units: Rayleigh beta = (5.8, 13.5, 33.1) e-6 /m, scale height 8 km;
+# Mie beta = 21e-6 /m (extinction 1.1x), scale height 1.2 km, g = 0.76.
+ATMO_R = EARTH_R + 100 * KM
+H_R, H_M = 8 * KM, 1.2 * KM
+ATMO_GAIN = float(arg("--atmo-gain", "1"))  # diagnostic only
+BR = [b * 1e-6 * M_PER_UNIT * ATMO_GAIN for b in (5.8, 13.5, 33.1)]
+BM = 21e-6 * M_PER_UNIT * ATMO_GAIN
+am, n, ao = node_material("Atmosphere")
+tc = n.nodes.new("ShaderNodeTexCoord")
+ln = n.nodes.new("ShaderNodeVectorMath"); ln.operation = "LENGTH"
+n.links.new(tc.outputs["Object"], ln.inputs[0])
+hgt = n.nodes.new("ShaderNodeMath"); hgt.operation = "SUBTRACT"  # altitude
+n.links.new(ln.outputs["Value"], hgt.inputs[0]); hgt.inputs[1].default_value = EARTH_R
+hc = n.nodes.new("ShaderNodeMath"); hc.operation = "MAXIMUM"
+n.links.new(hgt.outputs[0], hc.inputs[0]); hc.inputs[1].default_value = 0.0
+
+
+def falloff(H, peak):
+    m1 = n.nodes.new("ShaderNodeMath"); m1.operation = "MULTIPLY"
+    n.links.new(hc.outputs[0], m1.inputs[0]); m1.inputs[1].default_value = -1.0 / H
+    ex = n.nodes.new("ShaderNodeMath"); ex.operation = "EXPONENT"
+    n.links.new(m1.outputs[0], ex.inputs[0])
+    m2 = n.nodes.new("ShaderNodeMath"); m2.operation = "MULTIPLY"
+    n.links.new(ex.outputs[0], m2.inputs[0]); m2.inputs[1].default_value = peak
+    return m2.outputs[0]
+
+
+ray = n.nodes.new("ShaderNodeVolumeScatter")
+ray.inputs["Color"].default_value = tuple(b / BR[2] for b in BR) + (1,)
+n.links.new(falloff(H_R, BR[2]), ray.inputs["Density"])
+ray.inputs["Anisotropy"].default_value = 0.0
+mie = n.nodes.new("ShaderNodeVolumeScatter")
+mie.inputs["Color"].default_value = (1 / 1.1,) * 3 + (1,)  # albedo 0.9 (absorbs 10%)
+mie.inputs["Anisotropy"].default_value = 0.76
+n.links.new(falloff(H_M, BM * 1.1), mie.inputs["Density"])
+vadd = n.nodes.new("ShaderNodeAddShader")
+n.links.new(ray.outputs[0], vadd.inputs[0]); n.links.new(mie.outputs[0], vadd.inputs[1])
+n.links.new(vadd.outputs[0], ao.inputs["Volume"])
 atmo = sphere("Atmosphere", ATMO_R, am)
-for ob in (earth, clouds, atmo):  # the far globe must not shadow the robot
-    ob.visible_shadow = False
+for ob in (earth, clouds, atmo):
+    # The robot only gets the explicit Earth bounce light below, not the
+    # globe's own diffuse bounce; metal still reflects it (glossy rays).
+    ob.visible_diffuse = False
+
+# Earth must shadow its own atmosphere (night side), so it casts shadows.
+# Check that it cannot shadow the robot: the sun ray from the robot misses it.
+oc = target.location - earth_c
+tca = -oc.dot(SUN_TO)
+miss = tca < 0 or (oc.length ** 2 - tca ** 2) > ATMO_R ** 2
+print("EARTH_SHADOW_ON_ROBOT", not miss)
+assert miss, "the Earth would eclipse the robot"
+
+# Faint blue Earth bounce: area light on the Earth side of the robot.
+to_earth = (earth_c - target.location).normalized()
+light("EarthBounce", "AREA", 18, target.location + 2.0 * to_earth, size=2.5,
+      color=(0.45, 0.62, 1.0))
 
 # Orient the globe: the point (--earth-lat, --earth-lon) sits on the visible
 # part of the disc next to the limb, north toward screen up. Default: the
@@ -462,6 +577,7 @@ to_cam = (cam_final - earth_c).normalized()
 # aim point: 70% of the way from the sub-camera point toward the limb point
 limb_pt = (cam_final + limb_dir * (cam_final - earth_c).length * math.cos(alpha) - earth_c).normalized()
 aim = to_cam.slerp(limb_pt, 0.7) if hasattr(to_cam, "slerp") else (to_cam + limb_pt).normalized()
+print("SUN_INCIDENCE aim %.2f limb %.2f subcam %.2f" % (aim.dot(SUN_TO), limb_pt.dot(SUN_TO), to_cam.dot(SUN_TO)))
 n_w = (up - up.dot(aim) * aim).normalized()
 e_w = n_w.cross(aim)
 p0 = Vector((math.cos(LAT) * math.cos(LON), math.cos(LAT) * math.sin(LON), math.sin(LAT)))
@@ -477,22 +593,54 @@ for ob, drift in ((earth, 0.0), (clouds, 0.5), (atmo, 0.0)):
         ob.keyframe_insert("rotation_quaternion", frame=t)
 
 # --- render settings ------------------------------------------------------
+# Cycles (owner 2026-12-01): the scattering atmosphere, sun-lit Earth and cloud
+# shadows need a path tracer. GPU (OptiX, else CUDA) when available.
 r = scene.render
-for eng in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT"):
+r.engine = "CYCLES"
+r.resolution_x, r.resolution_y, r.resolution_percentage = 1280, 720, 100
+cyc = scene.cycles
+prefs = bpy.context.preferences.addons["cycles"].preferences
+for dev in ("OPTIX", "CUDA"):
     try:
-        r.engine = eng
-        break
+        prefs.compute_device_type = dev
+        prefs.refresh_devices()
+        gpus = [d for d in prefs.devices if d.type == dev]
+        if gpus:
+            for d in prefs.devices:
+                d.use = d.type == dev
+            cyc.device = "GPU"
+            print("DEVICE", dev, [d.name for d in gpus])
+            break
     except TypeError:
         continue
-r.resolution_x, r.resolution_y, r.resolution_percentage = 1280, 720, 100
-try:
-    scene.eevee.taa_render_samples = 48
-    scene.eevee.use_shadows = True
-except AttributeError:
-    pass
-for attr, val in (("use_raytracing", True),):
-    if hasattr(scene.eevee, attr):
-        setattr(scene.eevee, attr, val)
+cyc.samples = int(arg("--samples", "96"))
+cyc.use_adaptive_sampling = True
+cyc.adaptive_threshold = 0.02
+cyc.use_denoising = True
+cyc.max_bounces, cyc.diffuse_bounces, cyc.glossy_bounces = 6, 2, 3
+cyc.transmission_bounces, cyc.transparent_max_bounces = 2, 8
+cyc.volume_bounces = 1
+cyc.volume_step_rate = 1.0
+cyc.sample_clamp_indirect = 5.0
+
+# Bloom: a small Glare (Bloom) so the bright limb and sunlit edges bleed softly.
+comp = bpy.data.node_groups.new("Bloom", "CompositorNodeTree")
+comp.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+rl = comp.nodes.new("CompositorNodeRLayers")
+gl = comp.nodes.new("CompositorNodeGlare")
+go = comp.nodes.new("NodeGroupOutput")
+for k, v in (("Type", "Bloom"), ("Quality", "High"), ("Threshold", 0.85),
+             ("Strength", 0.35), ("Size", 0.5)):
+    if k in gl.inputs:
+        try:
+            gl.inputs[k].default_value = v
+        except (TypeError, ValueError):
+            pass
+comp.links.new(rl.outputs["Image"], gl.inputs["Image"])
+comp.links.new(gl.outputs["Image"], go.inputs[0])
+scene.compositing_node_group = comp
+r.use_compositing = True
+
 scene.view_settings.view_transform = "AgX"
 try:
     scene.view_settings.look = "AgX - Medium High Contrast"
