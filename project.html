@@ -36,7 +36,7 @@
         <div class="stat"><b>3 arms</b><span>two SO-101 grippers and a DexArm print head</span></div>
         <div class="stat"><b><!-- stats:ms-pct -->68%<!-- /stats --></b><span>of milestone acceptance criteria met (<a href="devlog.html#glance">progress</a>)</span></div>
         <div class="stat"><b><!-- stats:tests -->1,970<!-- /stats --></b><span>automated software tests</span></div>
-        <div class="stat"><b>~<!-- stats:cost -->$755<!-- /stats --></b><span>total AI agent cost so far</span></div>
+        <div class="stat"><b>~<!-- stats:cost -->$759<!-- /stats --></b><span>total AI agent cost so far</span></div>
       </div>
     </div>
 
@@ -195,15 +195,26 @@
         <div class="grid-2" style="margin-top:1.25rem">
           <div class="panel">
             <h3>Where the money went</h3>
-            <div class="big-number"><!-- stats:cost -->$755<!-- /stats --></div>
-            <p class="muted small">Recorded model cost across <!-- stats:sessions -->192<!-- /stats --> sessions, <!-- stats:cost-range -->9/15 to 12/1/26<!-- /stats -->.</p>
+            <div class="big-number"><!-- stats:cost -->$759<!-- /stats --></div>
+            <p class="muted small">Recorded model cost across <!-- stats:sessions -->193<!-- /stats --> sessions, <!-- stats:cost-range -->9/15 to 12/2/26<!-- /stats -->.</p>
             <div class="cost-bar" aria-hidden="true"><!-- stats:cost-bar --><span style="width:70%; background:var(--orange)"></span><span style="width:24%; background:var(--teal)"></span><span style="width:6%; background:var(--mustard)"></span><!-- /stats --></div>
             <ul class="legend">
-              <li><i style="background:var(--orange)"></i>Main sessions <!-- stats:cost-main -->$531<!-- /stats --></li>
+              <li><i style="background:var(--orange)"></i>Main sessions <!-- stats:cost-main -->$535<!-- /stats --></li>
               <li><i style="background:var(--teal)"></i>Sub-agents <!-- stats:cost-sub -->$182<!-- /stats --></li>
               <li><i style="background:var(--mustard)"></i>Walkthrough guide <!-- stats:cost-guide -->$43<!-- /stats --></li>
             </ul>
-            <p class="small muted" style="margin-top:0.9rem">Most of the cost came from long sessions that re-read a huge context on every call. Daily breakdown on the <a href="devlog.html#activity">Dev Log</a>.</p>
+            <h4 style="margin-top:1.1rem">Cost per token</h4>
+            <p class="small muted"><!-- stats:tokens -->1.22B<!-- /stats --> tokens over <!-- stats:calls -->10,360<!-- /stats --> model calls, about <b><!-- stats:cost-per-mtok -->$0.62<!-- /stats --> per million tokens</b> blended over the whole project. <!-- stats:cache-share -->96%<!-- /stats --> of all tokens were cached context being re-read; leaving those out, the rest cost about <!-- stats:cost-per-mtok-fresh -->$15.63<!-- /stats --> per million.</p>
+            <table class="sim-table">
+              <thead><tr><th>Token type</th><th>Tokens</th><th>Cost</th><th>Per million</th></tr></thead>
+              <tbody>
+                <tr><td>Cache read (re-read context)</td><td><!-- stats:tok-cread -->1.18B<!-- /stats --></td><td><!-- stats:tok-cread-cost -->$280<!-- /stats --></td><td><!-- stats:tok-cread-rate -->$0.24<!-- /stats --></td></tr>
+                <tr><td>Cache write (new context)</td><td><!-- stats:tok-cwrite -->37.5M<!-- /stats --></td><td><!-- stats:tok-cwrite-cost -->$271<!-- /stats --></td><td><!-- stats:tok-cwrite-rate -->$7.23<!-- /stats --></td></tr>
+                <tr><td>Output (model writes)</td><td><!-- stats:tok-out -->11.0M<!-- /stats --></td><td><!-- stats:tok-out-cost -->$208<!-- /stats --></td><td><!-- stats:tok-out-rate -->$18.94<!-- /stats --></td></tr>
+                <tr><td>Uncached input</td><td><!-- stats:tok-in -->0.1M<!-- /stats --></td><td><!-- stats:tok-in-cost -->$0<!-- /stats --></td><td><!-- stats:tok-in-rate -->$0.99<!-- /stats --></td></tr>
+              </tbody>
+            </table>
+            <p class="small muted" style="margin-top:0.9rem">Costs are the per-call estimates pi records from list prices across several models, not an invoice. Most of the cost came from long sessions that re-read a huge context on every call. Daily breakdown on the <a href="devlog.html#activity">Dev Log</a>.</p>
           </div>
           <div class="panel">
             <h3>What I learned</h3>

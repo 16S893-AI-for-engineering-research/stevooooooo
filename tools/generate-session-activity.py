@@ -34,6 +34,7 @@ def tick_max(value: float, steps: int = 4) -> float:
 
 HANDOFF = Path.home() / ".pi" / "agent" / "human-handoff" / "sessions"
 KINDS = ("orchestrator", "subagent", "guide")
+TOKEN_KINDS = ("input", "output", "cacheRead", "cacheWrite")
 COLORS = {"orchestrator": "#ff7a45", "subagent": "#3ec1b4", "guide": "#ffc857", "messages": "#ff5c8a", "tools": "#3ec1b4"}
 LABELS = {"orchestrator": "Main (orchestrator) sessions", "subagent": "Sub-agent workers", "guide": "Walkthrough guide"}
 BG, PLOT, GRID, INK, DIM = "#120f24", "#17132e", "#2a2450", "#f3e9d2", "#b9b0c9"
@@ -50,7 +51,8 @@ def session_files():
 
 
 def collect() -> dict[str, dict[str, float]]:
-    totals: dict[str, dict[str, float]] = defaultdict(lambda: {"sessions": 0, "messages": 0, "tools": 0, "cost": 0.0, **{k: 0.0 for k in KINDS}})
+    totals: dict[str, dict[str, float]] = defaultdict(lambda: {"sessions": 0, "messages": 0, "tools": 0, "cost": 0.0, "calls": 0, **{k: 0.0 for k in KINDS},
+                                                                **{f"tok-{k}": 0 for k in TOKEN_KINDS}, **{f"cost-{k}": 0.0 for k in TOKEN_KINDS}})
     for kind, path in session_files():
         try:
             records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -74,7 +76,15 @@ def collect() -> dict[str, dict[str, float]]:
                 total["messages"] += 1
             elif role == "toolResult":
                 total["tools"] += 1
-            cost = (message.get("usage") or {}).get("cost", {})
+            usage = message.get("usage") or {}
+            cost = usage.get("cost", {})
+            if usage:
+                total["calls"] += 1
+                for k in TOKEN_KINDS:
+                    tokens = usage.get(k, 0)
+                    total[f"tok-{k}"] += tokens if isinstance(tokens, (int, float)) else 0
+                    part = cost.get(k, 0) if isinstance(cost, dict) else 0
+                    total[f"cost-{k}"] += part if isinstance(part, (int, float)) else 0
             cost = cost.get("total", 0) if isinstance(cost, dict) else 0
             if isinstance(cost, (int, float)):
                 total["cost"] += cost

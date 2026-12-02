@@ -145,7 +145,29 @@ def cost_stats() -> dict[str, str]:
     first, last = (datetime.strptime(day, "%Y-%m-%d") for day in (min(totals), max(totals)))
     widths = {kind: round(100 * value / grand) for kind, value in parts.items()}
     colors = {"orchestrator": "orange", "subagent": "teal", "guide": "mustard"}
+    tok = {k: sum(row[f"tok-{k}"] for row in totals.values()) for k in activity.TOKEN_KINDS}
+    tok_cost = {k: sum(row[f"cost-{k}"] for row in totals.values()) for k in activity.TOKEN_KINDS}
+    all_tokens = sum(tok.values())
+
+    def millions(n: float) -> str:
+        return f"{n / 1e9:.2f}B" if n >= 1e9 else f"{n / 1e6:,.1f}M"
+
+    def per_m(cost: float, n: float) -> str:
+        return f"${1e6 * cost / n:,.2f}" if n else "$0"
+
+    tokens = {
+        "tokens": millions(all_tokens),
+        "calls": f"{sum(row['calls'] for row in totals.values()):,}",
+        "cost-per-mtok": per_m(grand, all_tokens),
+        "cost-per-mtok-fresh": per_m(grand, all_tokens - tok["cacheRead"]),
+        "cache-share": f"{round(100 * tok['cacheRead'] / all_tokens)}%" if all_tokens else "0%",
+    }
+    for key, name in (("input", "in"), ("output", "out"), ("cacheRead", "cread"), ("cacheWrite", "cwrite")):
+        tokens[f"tok-{name}"] = millions(tok[key])
+        tokens[f"tok-{name}-cost"] = f"${tok_cost[key]:,.0f}"
+        tokens[f"tok-{name}-rate"] = per_m(tok_cost[key], tok[key])
     return {
+        **tokens,
         "cost": f"${grand:,.0f}",
         "sessions": str(sum(row["sessions"] for row in totals.values())),
         "cost-range": f"{first:%-m/%-d} to {last:%-m/%-d/%y}",
