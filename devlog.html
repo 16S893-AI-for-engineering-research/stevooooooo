@@ -25,7 +25,7 @@
 
   <main>
     <div class="container page-head">
-      <p class="eyebrow">Progress &middot; updated <!-- stats:updated -->Nov 23, 2026<!-- /stats --></p>
+      <p class="eyebrow">Progress &middot; updated <!-- stats:updated -->Dec 1, 2026<!-- /stats --></p>
       <h1 class="page-title">Dev Log</h1>
       <p class="subtitle">
         Where the inchworm robot stands, what is finished, and dated notes on
@@ -49,7 +49,7 @@
               <li><i class="key-doing"></i><!-- stats:ms-doing -->15<!-- /stats --> in progress</li>
               <li><i class="key-todo"></i><!-- stats:ms-todo -->6<!-- /stats --> to do</li>
             </ul>
-            <p class="small muted" style="margin-top:0.9rem">Software exists for every subsystem and is covered by <!-- stats:tests -->1,960<!-- /stats --> automated tests. The robot has made its first full crawl step with the tube: two learned policies, one per arm, each inserted its gripper on the first try and the arms handed the tube over and returned home. Most remaining criteria need the DexArm, the laser scanner or repeated autonomous runs.</p>
+            <p class="small muted" style="margin-top:0.9rem">Software exists for every subsystem and is covered by <!-- stats:tests -->1,970<!-- /stats --> automated tests. The robot has made its first full crawl step with the tube: two learned policies, one per arm, each inserted its gripper on the first try and the arms handed the tube over and returned home. Most remaining criteria need the DexArm, the laser scanner or repeated autonomous runs.</p>
           </div>
           <div class="panel">
             <h3>Phases</h3>
@@ -109,7 +109,7 @@
               <li>First supervised hands-free crawl, with no prompts between steps <span class="task-id">AA-56</span></li>
               <li>Compare policies trained with a moved tube against the working one <span class="task-id">AA-25</span></li>
               <li>Repeat the crawl several times in a row <span class="task-id">AA-27</span></li>
-              <li>Try CAD, simulation and PCB tools that agents can drive through an API</li>
+              <li>Keep trying CAD, simulation and PCB tools that agents can drive through an API; Blender already works well</li>
               <li>Supervised first DexArm move against the robot model</li>
               <li>Measure how repeatable the DexArm is <span class="task-id">AA-13</span></li>
               <li>Calibrate the scanner camera with the chessboard <span class="task-id">AA-30</span></li>
@@ -204,6 +204,31 @@
       <section class="section" id="log">
         <div class="section-head"><span class="num">04</span><h2>Dated entries</h2></div>
         <p class="section-lead">Newest first. &ldquo;Work done&rdquo; is a plain summary; &ldquo;Notes&rdquo; are my own words, unedited.</p>
+        <article class="panel log-entry">
+          <header class="log-head">
+            <span class="phase code">Visualization</span>
+            <time class="log-date">Dec 1, 2026</time>
+          </header>
+          <h3 class="log-title">A Blender render of the crawl in orbit</h3>
+          <p class="log-tldr">The agent drove Blender from a script: it put my robot model on a satellite bus, gave it materials and lighting, and animated the full crawl cycle in Earth orbit.</p>
+          <img class="wide-img" src="assets/blender-crawl-render.jpg" alt="Blender render of the inchworm robot on a spacecraft bus with gold insulation blankets and two solar wings, holding a white printed tube, with Earth on the left" />
+          <div class="log-cols">
+            <section class="log-col">
+              <h4>Work done</h4>
+              <ul>
+              <li><b>Scripted Blender scene</b>: built from my cell model and the animated crawl cycle, so the arms move exactly as in the checked animation. The robot crawls one pitch along the tube.<span class="task-id">AA-45</span></li>
+              <li><b>A short story</b>: the last layer prints while the camera zooms in, the DexArm stows, the arms crawl, and the next section starts printing. The prints are for show only.</li>
+              <li><b>Spacecraft bus</b> under the base, with crinkled gold insulation blankets, two sun-tilted solar wings, a bell-nozzle main engine and small thrusters.</li>
+              <li><b>Materials by function</b>: matte white tube and arms, black servos, orange print head, carbon-fibre parts, plus a hard sun, a sun-lit Earth with clouds and atmosphere, and stars.</li>
+              <li><b>Five rounds of feedback</b> from me on key-frame stills; the full video render is running now.</li>
+              </ul>
+            </section>
+            <section class="log-col">
+              <h4>Notes</h4>
+              <p class="notes">Been very pleasantly surprised trying out blender using my agent. It's taken my model and then added it onto a standard satellite bus in addition to coloring it and animating it with the full crawl cycle. It looks pretty professional. I'm afraid the only thing limiting it is my imagination.</p>
+            </section>
+          </div>
+        </article>
         <article class="panel log-entry">
           <header class="log-head">
             <span class="phase code">Learned policy</span>
