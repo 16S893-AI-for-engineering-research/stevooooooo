@@ -327,7 +327,7 @@
             </section>
             <section class="log-col">
               <h4>Notes</h4>
-              <p class="no-notes">No notes for this entry.</p>
+              <p class="notes">This seems like a pretty great tool and was rather enlightening and told me some things about the project I actually didn't know.</p>
             </section>
           </div>
         </article>
@@ -393,7 +393,7 @@
             </section>
             <section class="log-col">
               <h4>Notes</h4>
-              <p class="no-notes">No notes for this entry.</p>
+              <p class="notes">Alot of issues with getting the walkthrough to work. Tasks are now broken down though with backlog so hopefully able to get alot done in the coming weeks!</p>
             </section>
           </div>
         </article>
@@ -415,7 +415,7 @@
             </section>
             <section class="log-col">
               <h4>Notes</h4>
-              <p class="no-notes">No notes for this entry.</p>
+              <p class="notes">Hoping human handoffs will be an efficient way for agents to give me tasks to do.</p>
             </section>
           </div>
         </article>
@@ -453,29 +453,7 @@
             </figure>
           </div>
         </article>
-        <article class="panel log-entry">
-          <header class="log-head">
-            <span class="phase sim">Simulation</span>
-            <time class="log-date">Sep 29, 2026</time>
-          </header>
-          <h3 class="log-title">A golden test that runs on every push</h3>
-          <p class="log-tldr">One test pins the paper's 97% error reduction with a stated tolerance, and GitHub Actions runs the sim tests on every push.</p>
-          <div class="log-cols">
-            <section class="log-col">
-              <h4>Work done</h4>
-              <ul>
-              <li><b>Test</b>: <code>sim/tests/test_golden_print_reduction.py</code> checks that compensation cuts the mean nozzle error while printing by 97%, the figure in Sec.&nbsp;5.3 of Jonckers et al.</li>
-              <li><b>Runs on every push</b>: <code>.github/workflows/test.yml</code>, adapted from the class <code>oracle-demo/template</code>, runs the whole sim suite.</li>
-              <li><b>Checked on the repo as it was then</b>: the new test passes (simulated 97.18%), and so do all 123 sim tests.</li>
-              </ul>
-              <p>This is a golden test: one published number with a tolerance. The tolerance is &plusmn;1 percentage point. The paper rounds to a whole percent (&plusmn;0.5), and friction and controller gains are calibrated, not published; four seeds gave 97.13&ndash;97.21%. It cannot catch a wrong model that still lands on 97%, such as two errors that cancel. It also cannot catch anything about the error's shape over time or the maximum error.</p>
-            </section>
-            <section class="log-col">
-              <h4>Notes</h4>
-              <p class="no-notes">No notes for this entry.</p>
-            </section>
-          </div>
-        </article>
+        
         <article class="panel log-entry">
           <header class="log-head">
             <span class="phase sim">Simulation</span>
@@ -518,7 +496,7 @@
             </section>
             <section class="log-col">
               <h4>Notes</h4>
-              <p class="no-notes">No notes for this entry.</p>
+              <p class="notes">Not really sure how much I'll use nono. I still don't know all of the access I'll need to give it and am not sure whether it is worth the potential slowdown.</p>
             </section>
           </div>
         </article>
@@ -539,7 +517,7 @@
             </section>
             <section class="log-col">
               <h4>Notes</h4>
-              <p class="no-notes">No notes for this entry.</p>
+              <p class="notes">Think this will be a good skill to have. I have a hard time knowing what isn't clear in my prompts to an agent so hopefully this will prevent that.</p>
             </section>
           </div>
         </article>
