@@ -210,6 +210,31 @@
         <p class="section-lead">Newest first. &ldquo;Work done&rdquo; is a plain summary; &ldquo;Notes&rdquo; are my own words, unedited.</p>
         <article class="panel log-entry">
           <header class="log-head">
+            <span class="phase agents">Agent workflow</span>
+            <time class="log-date">Dec 3, 2026</time>
+          </header>
+          <h3 class="log-title">Only run the tests a change can affect</h3>
+          <p class="log-tldr">Before each commit the agents now run only the tests that reach the changed code, plus every safety test, instead of all 2,000-plus tests every time.</p>
+          <div class="log-cols">
+            <section class="log-col">
+              <h4>Work done</h4>
+              <ul>
+              <li><b>Test selector</b> <code>tools/affected_tests.py</code>: it maps each changed file to the tests that use it, through imports, the scripts that tests launch, and data files the code names. <span class="task-id">AA-63</span></li>
+              <li><b>Safety tests always run</b>: collision checks, laser off, one camera at a time and the gripper lock, 334 tests in 13 files.</li>
+              <li><b>Full suites only when I ask</b>. A change to the Python environment or lock files still runs the full suite of that project.</li>
+              <li><b>Measured</b>: a website-only commit went from about 13 minutes of tests to about 1 minute. A change to one learning script runs its own test file plus the safety tests.</li>
+              <li><b>New agent rule</b>: the commit rule for the agents now uses the selector.</li>
+              </ul>
+              <p>The selector errs on the side of running too many tests. Shared code such as the hardware config or the robot model is used almost everywhere, so changing it still runs nearly everything.</p>
+            </section>
+            <section class="log-col">
+              <h4>Notes</h4>
+              <p class="notes">Realized when making my presentation that having so many tests always running was a bit silly so now only have tests run when there's a code change that would actually impact the test.</p>
+            </section>
+          </div>
+        </article>
+        <article class="panel log-entry">
+          <header class="log-head">
             <span class="phase code">Visualization</span>
             <time class="log-date">Dec 1, 2026</time>
           </header>
