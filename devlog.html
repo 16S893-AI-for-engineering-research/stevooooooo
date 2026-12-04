@@ -18,14 +18,14 @@
     <ul class="nav-links">
       <li><a href="index.html">Home</a></li>
       <li><a href="project.html">Project</a></li>
-      <li><a href="simulation.html">Simulation</a></li>
+      <li><a href="paper-replication.html">Paper Replication</a></li>
       <li><a href="devlog.html" class="active">Dev Log</a></li>
     </ul>
   </nav>
 
   <main>
     <div class="container page-head">
-      <p class="eyebrow">Progress &middot; updated <!-- stats:updated -->Dec 1, 2026<!-- /stats --></p>
+      <p class="eyebrow">Progress &middot; updated <!-- stats:updated -->Dec 3, 2026<!-- /stats --></p>
       <h1 class="page-title">Dev Log</h1>
       <p class="subtitle">
         Where the inchworm robot stands, what is finished, and dated notes on
@@ -49,7 +49,7 @@
               <li><i class="key-doing"></i><!-- stats:ms-doing -->15<!-- /stats --> in progress</li>
               <li><i class="key-todo"></i><!-- stats:ms-todo -->6<!-- /stats --> to do</li>
             </ul>
-            <p class="small muted" style="margin-top:0.9rem">Software exists for every subsystem and is covered by <!-- stats:tests -->1,970<!-- /stats --> automated tests. The robot has made its first full crawl step with the tube: two learned policies, one per arm, each inserted its gripper on the first try and the arms handed the tube over and returned home. Most remaining criteria need the DexArm, the laser scanner or repeated autonomous runs.</p>
+            <p class="small muted" style="margin-top:0.9rem">Software exists for every subsystem and is covered by <!-- stats:tests -->1,983<!-- /stats --> automated tests. The robot has made its first full crawl step with the tube: two learned policies, one per arm, each inserted its gripper on the first try and the arms handed the tube over and returned home. An offline check of whether a general vision model could guide the insertion instead came back no: it did worse than always guessing the most common move. Most remaining criteria need the DexArm, the laser scanner or repeated autonomous runs.</p>
           </div>
           <div class="panel">
             <h3>Phases</h3>
@@ -60,6 +60,7 @@
               <li><strong>Early Nov</strong> &mdash; Arms rebuilt; model checked against reality with an animation</li>
               <li><strong>Mid Nov</strong> &mdash; Full crawl cycle runs on the real arms, without the tube</li>
               <li><strong>Late Nov</strong> &mdash; Teaching demonstrations, policy training, first full crawl step with the tube</li>
+              <li><strong>Early Dec</strong> &mdash; Blender render of the crawl in orbit; vision-model check (no-go); faster test runs</li>
               <li><strong>Now</strong> &mdash; Making the crawl hands-free and more robust</li>
               <li><strong>Next</strong> &mdash; Multi-cycle crawling, then printing and leveling with the DexArm</li>
             </ul>
@@ -182,10 +183,13 @@
             </ul>
           </div>
           <div class="panel done-group" style="grid-column:1 / -1">
-            <h3>Website &amp; agent workflow <small>3 of 3</small></h3>
+            <h3>Website, agent workflow &amp; tests <small>6 of 6</small></h3>
             <ul class="done-list">
               <li><b>Interactive 3D CAD viewer</b> of the real robot on this site, self-hosted so it works offline. <span class="task-id">AA-1</span> <span class="task-id">AA-3</span></li>
               <li><b>Human-only task handoffs</b>: when a step needs my hands or judgment, the agent writes a checked procedure and a separate tab guides me through it. <span class="task-id">AA-2</span></li>
+              <li><b>Faster test runs</b>: slow tests I marked for removal are kept but skipped by default, and the suites run in parallel. <span class="task-id">AA-60</span></li>
+              <li><b>Only the tests that matter</b>: before each commit, only the tests that reach the changed code run, plus every safety test. The full suites run only when I ask. <span class="task-id">AA-63</span></li>
+              <li><b>Can a vision model guide the gripper?</b> An offline test on 500 recorded wrist-camera images said no, so the learned policy stays the plan. <span class="task-id">AA-62</span></li>
             </ul>
           </div>
         </div>
@@ -456,7 +460,7 @@
         
         <article class="panel log-entry">
           <header class="log-head">
-            <span class="phase sim">Simulation</span>
+            <span class="phase sim">Paper Replication</span>
             <time class="log-date">Sep 22, 2026</time>
           </header>
           <h3 class="log-title">Recreating a paper&rsquo;s simulation from scratch</h3>
@@ -465,7 +469,7 @@
             <section class="log-col">
               <h4>Work done</h4>
               <ul>
-              <li><b>Rebuilt the simulation</b> from Jonckers et al. (2022), <em>&ldquo;Additive Manufacturing of Large Structures Using Free-Flying Satellites&rdquo;</em>. Full write-up on the <a href="simulation.html">Simulation</a> page.</li>
+              <li><b>Rebuilt the simulation</b> from Jonckers et al. (2022), <em>&ldquo;Additive Manufacturing of Large Structures Using Free-Flying Satellites&rdquo;</em>. Full write-up on the <a href="paper-replication.html">Paper Replication</a> page.</li>
               <li><b>Questions first</b>: asking before building kept the scope right: no full arm kinematics, a planar 3&nbsp;DoF model like the paper's, and nozzle friction clearly labelled as calibrated.</li>
               <li><b>Found issues in the paper</b>: the arm direction needed to match the reported error split, and one equation appears transposed. Both documented, not silently fixed.</li>
               <li><b>Property-based tests</b> caught one wrong test and one real bug (the print was centred on the wrong point, cancelling a 400&nbsp;mm lever arm).</li>
@@ -545,7 +549,7 @@
       </section>
 
       <div class="btn-row">
-        <a href="simulation.html" class="btn btn-secondary">&larr; Simulation</a>
+        <a href="paper-replication.html" class="btn btn-secondary">&larr; Paper Replication</a>
         <a href="project.html" class="btn btn-primary">Project &rarr;</a>
       </div>
     </div>

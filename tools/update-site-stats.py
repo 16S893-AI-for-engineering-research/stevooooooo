@@ -98,7 +98,7 @@ TEST_GROUPS = {
     "learning": ("violet", "lerobot_adapter policy_runner teleop_capture teleop_live leader_mapping perturb training_poses "
                  "arm_transfer lerobot:*"),
     "printing": ("blue", "gcode_intake print_frame laser_line leveling scanner_calibration calibrate_scanner_live"),
-    "tooling": ("grey", "script_imports events_summarizer telemetry home_servos direction_check powered_move_check "
+    "tooling": ("grey", "affected_tests script_imports events_summarizer telemetry home_servos direction_check powered_move_check "
                 "restore_drive_config record_joint_ranges gripper_empty_moves gripper_lock_probe"),
     "sim": ("sky", "sim:*"),
 }

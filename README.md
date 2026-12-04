@@ -14,19 +14,19 @@ Requirements:
 ## Structure
 
 ```
-index.html      Home — who I am
-project.html    Project outline — truss-climbing 3D-printing "spider bot"
-simulation.html Paper recreation — free-flying satellite AM simulation
-devlog.html     Dev log — agent session notes and activity
-css/style.css   Deep-space theme, shared across all pages
-js/stars.js     Twinkling starfield background
-js/truss.js     Builds the truss + animates the inchworm robot (crawl + wave easter egg)
-assets/sim/     Generated SVG figures for the simulation write-up
-sim/            Python recreation of Jonckers et al. (2022) — see sim/README.md
-papers/         Source papers
+index.html             Home — who I am
+project.html           Project outline — truss-climbing 3D-printing "spider bot"
+paper-replication.html Paper replication — free-flying satellite AM simulation (simulation.html redirects here)
+devlog.html            Dev log — agent session notes and activity
+css/style.css          Deep-space theme, shared across all pages
+js/stars.js            Twinkling starfield background
+js/truss.js            Builds the truss + animates the inchworm robot (crawl + wave easter egg)
+assets/sim/            Generated SVG figures for the simulation write-up
+sim/                   Python recreation of Jonckers et al. (2022) — see sim/README.md
+papers/                Source papers
 ```
 
-## Simulation recreation
+## Paper replication
 
 `sim/` is a from-scratch Python recreation of the simulation in Jonckers,
 Tauscher, Thakur & Maywald (2022), *"Additive Manufacturing of Large Structures
@@ -38,7 +38,7 @@ truss structures with an arm-mounted extruder, and reproduces the paper's
 central result: using the robotic arm to correct nozzle position makes printing
 viable where free-flyer station keeping alone does not. **16 of 16 reported
 quantities land within tolerance.** Write-up and figures on the
-[Simulation](simulation.html) page; full detail in [`sim/README.md`](sim/README.md).
+[Paper Replication](paper-replication.html) page; full detail in [`sim/README.md`](sim/README.md).
 
 ```bash
 cd sim

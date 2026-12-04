@@ -7,7 +7,7 @@ status: Done
 assignee:
   - '@agent'
 created_date: '2026-12-02 16:55'
-updated_date: '2026-12-02 18:15'
+updated_date: '2026-12-03 00:11'
 labels:
   - insertion
   - vision
@@ -64,6 +64,10 @@ Run 2026-12-02 (claude-sonnet-5-5 via Parley, prompt fixed to the real geometry:
 - Fix during the run: Parley reports the image tokens as cache_write tokens outside prompt_tokens; cost now uses total - completion (test added).
 Recommendation: NO-GO for a stop-look-move agent driven by a general vision model judging the raw wrist frame. It does not see the key/socket alignment or the seated state at this camera view. If revisited, use measured geometry (fiducial / visual servoing) and keep the agent for slow supervisory decisions only; not started (owner approval needed).
 Gates: robot 1970 passed; lerobot_env 126 passed, 1 skipped (includes tests/test_vision_probe.py, 10 tests, no network).
+
+2026-12-02 follow-up (owner: the key cannot be seen once inside the socket). Orchestrator blind self-test: 24 shuffled frames (8 start, 8 ~1.5 s before end, 8 end; both arms) judged by eye against a labelled reference sheet, calls hashed before scoring (robot/out/vision_probe/blind/). Result: 8/24 exact = chance; seated vs not 12/24, below the always-not baseline 16/24. Joint state alone: distance to the median seated pose separates start (8-54 deg) from end (3-17 deg) but overlaps near-end (3-22 deg). Conclusion: seating cannot be judged from the wrist image at this view; it needs another signal (servo load/position error on contact, the AA-17 lock settle, or the holding arm's FK for the target).
+
+Owner 2026-12-02: the grid frames left ep0 f531, left ep20 f399 and right ep10 f365 (all episode END frames) were seated. That confirms the end = seated label; both Sonnet and the orchestrator judged them not seated. The ~1.5 s-before-end frames are probably seated already too: joint motion over the last 1.5 s is ~1 deg (median) vs 4-6 deg mid-episode, and those frames match seated references as well as the end frames do (downsampled image correlation: start -0.025..0.001, near-end 0.006..0.044, end 0.008..0.028). The 'near_end = not seated' label in the blind self-test was therefore likely wrong; its seated-vs-not score is unreliable, but start vs seated was still not separated by eye. Command-minus-measured joint error does not mark contact (~1.1-1.6 deg at start, near end and end alike).
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
